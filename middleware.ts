@@ -29,6 +29,15 @@ export async function middleware(request: NextRequest) {
   if (!isSupabaseConfigured) return NextResponse.next();
 
   /*
+   * Hands off entirely for /auth/*. Those routes own their own cookie work: the
+   * callback has to read the PKCE code verifier and write a fresh session, and
+   * sign-out has to clear one. Creating a second Supabase client here — which
+   * may rewrite or, on the domain-reject path below, delete `sb-*` cookies —
+   * risks interfering with an exchange that is mid-flight.
+   */
+  if (pathname.startsWith("/auth/")) return NextResponse.next();
+
+  /*
    * Supabase hands us refreshed cookies through setAll at an arbitrary point in
    * the calls below, but we don't know yet whether we'll answer with a pass-
    * through or a redirect. So collect them and stamp them onto whichever
