@@ -1,0 +1,13 @@
+{
+  "severity": {
+    "nominal": {
+      "label": "nominal"
+    },
+    "watchful": {
+      "label": "watchful"
+    },
+    "critical": {
+      "label": "critical"
+    }
+  }
+}

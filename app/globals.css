@@ -1,0 +1,246 @@
+/* Structure ported from the prototype's <helmet> block; palette is the
+   "Ink & Slate" token set below. */
+
+/* ==========================================================================
+   PALETTE — the single source of truth. Retune the product's colour by
+   editing this block; nothing else hardcodes a hex.
+
+   Two rules keep it professional:
+   1. ONE accent hue. The prototype ran six (blue, magenta, red, green, amber,
+      indigo) which is what made it read as generic. Magenta and indigo both
+      collapse into --accent here.
+   2. Colour carries data meaning only. Positive / caution / negative are
+      reserved for what the numbers are doing. Everything structural is neutral.
+   ========================================================================== */
+
+:root {
+  /* surfaces — cool neutral, tight value steps */
+  --canvas: #f7f8fa;
+  --surface: #ffffff;
+  --surface-2: #f4f6f8;
+  --sunk: #f9fafb;
+  --fill: #eff1f4;
+
+  /* borders — three weights, no warm tints */
+  --border: #e4e7eb;
+  --border-2: #eef0f3;
+  --border-3: #d6dae0;
+
+  /* text */
+  --ink: #0f141a;
+  --ink-2: #59626f;
+  --ink-3: #8a929d;
+
+  /* accent — the only non-semantic hue in the product */
+  --accent: #1b4fd8;
+  --accent-2: #1740b0;
+  --accent-deep: #17307a;
+  --accent-bg: #eef2fd;
+  --accent-bd: #cbd8f7;
+  --accent-wash: #f8fafe;
+
+  /* semantic — desaturated, print-legible */
+  --pos: #0b7a57;
+  --pos-dot: #128a62;
+  --pos-bg: #eaf5f0;
+  --pos-bd: #c9e4d8;
+
+  --caution: #8a6410;
+  --caution-dot: #c08a12;
+  --caution-bg: #fbf4e6;
+  --caution-bd: #eadfc4;
+
+  --neg: #b4342b;
+  --neg-dot: #c8433a;
+  --neg-bg: #fbeeec;
+  --neg-bd: #f0d3ce;
+  --neg-wash: #fdf7f6;
+
+  --flash: #fef6e0;
+
+  /* elevation — shallower and tighter than the prototype's 24-64px drops */
+  --shadow-sm: 0 1px 2px rgba(15, 20, 26, 0.05);
+  --shadow-md: 0 2px 6px rgba(15, 20, 26, 0.06), 0 1px 2px rgba(15, 20, 26, 0.04);
+  --shadow-lg: 0 10px 24px rgba(15, 20, 26, 0.09), 0 2px 6px rgba(15, 20, 26, 0.05);
+  --shadow-panel: 0 18px 44px rgba(15, 20, 26, 0.13);
+
+  /* annotation strip (design-review overlay, not product chrome) */
+  --strip: #10151b;
+  --strip-2: #1b212a;
+  --strip-bd: #2a313c;
+  --strip-ink: #dfe3e8;
+  --strip-accent: #7fd3b4;
+  --strip-warn: #e0b24a;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font-text);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+a:hover {
+  color: var(--accent-2);
+}
+
+button {
+  font-family: inherit;
+}
+
+::selection {
+  background: var(--accent-bd);
+}
+
+/* --font-data: figures only (fixed-width numeric data where alignment matters).
+   Language never uses this. */
+.num {
+  font-family: var(--font-data);
+  font-feature-settings: "tnum" 1;
+  letter-spacing: -0.01em;
+}
+
+/* The prototype used inline style-hover="..." attributes, which have no JSX
+   equivalent. Those hovers are reproduced here as real CSS rules. */
+.hov-row:hover {
+  background: var(--fill) !important;
+}
+.hov-accent:hover {
+  background: var(--accent-bg) !important;
+}
+.hov-neg:hover {
+  background: var(--neg-wash) !important;
+}
+
+@keyframes vFade {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes panelIn {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes ovIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes sheetUp {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes flash {
+  0% {
+    background: var(--flash);
+  }
+  100% {
+    background: transparent;
+  }
+}
+
+@keyframes vPulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.62);
+  }
+}
+
+@keyframes beatIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes vSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Skeleton sweep for thread rows that are still building. */
+@keyframes shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes locPulse {
+  0% {
+    transform: scale(1);
+    opacity: 0.45;
+  }
+  70% {
+    transform: scale(2.8);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(2.8);
+    opacity: 0;
+  }
+}
+
+@keyframes guidePulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(27, 79, 216, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 7px rgba(27, 79, 216, 0);
+  }
+}
