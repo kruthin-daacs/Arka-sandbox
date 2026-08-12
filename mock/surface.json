@@ -45,6 +45,75 @@
       "sign": "neg"
     }
   ],
+  "bridge": [
+    {
+      "name": "Opening",
+      "kind": "full",
+      "val": 4.2,
+      "label": "$4.20M"
+    },
+    {
+      "name": "New",
+      "kind": "pos",
+      "val": 0.85,
+      "label": "+$0.85M"
+    },
+    {
+      "name": "Expansion",
+      "kind": "pos",
+      "val": 0.42,
+      "label": "+$0.42M"
+    },
+    {
+      "name": "Contraction",
+      "kind": "neg",
+      "val": 0.18,
+      "label": "−$0.18M"
+    },
+    {
+      "name": "Churn",
+      "kind": "neg",
+      "val": 0.31,
+      "label": "−$0.31M"
+    },
+    {
+      "name": "Closing",
+      "kind": "full",
+      "val": 4.98,
+      "label": "$4.98M"
+    }
+  ],
+  "bridgeScale": 33.4,
+  "segComposition": [
+    {
+      "k": "New",
+      "lead": "SMB-led",
+      "smb": 55,
+      "mid": 27,
+      "ent": 18
+    },
+    {
+      "k": "Expansion",
+      "lead": "Ent-led",
+      "smb": 40,
+      "mid": 32,
+      "ent": 28
+    },
+    {
+      "k": "Contraction",
+      "lead": "SMB-led",
+      "smb": 56,
+      "mid": 26,
+      "ent": 18
+    },
+    {
+      "k": "Churn",
+      "lead": "SMB-led",
+      "smb": 55,
+      "mid": 27,
+      "ent": 18
+    }
+  ],
   "worklist": [
     {
       "id": "northwind",

@@ -6,6 +6,7 @@ import {
   DOMAIN_ERROR_VALUE,
   isAllowedEmail,
 } from "@/lib/auth/domain";
+import { DEV_AUTH_BYPASS } from "@/lib/auth/devBypass";
 import { SUPABASE_ANON_KEY, SUPABASE_URL, isSupabaseConfigured } from "@/lib/supabase/env";
 
 /** Routes reachable without a session. */
@@ -24,6 +25,12 @@ function isPublic(pathname: string) {
  */
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  /* Auth off for local development (next dev + NEXT_PUBLIC_DEV_NO_AUTH=1).
+     Ahead of every other branch, including the cookie refresh: the point is to
+     never touch Supabase at all, so a machine with no project configured still
+     gets the whole app. See lib/auth/devBypass.ts for why this cannot ship. */
+  if (DEV_AUTH_BYPASS) return NextResponse.next();
 
   // Without credentials the app shows a setup notice rather than redirect-looping.
   if (!isSupabaseConfigured) return NextResponse.next();

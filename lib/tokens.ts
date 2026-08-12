@@ -55,11 +55,21 @@ export const MARK: Record<string, string> = {
   negative: "var(--neg-dot)",
   caution: "var(--caution-dot)",
   neutral: "var(--ink-3)",
+  /** Bridge balances and flat movers — quantities, not judgements. */
+  base: "var(--mark-base)",
+  flat: "var(--mark-flat)",
 };
 
-/** Confidence badge on build-plan questions. */
-export const CONFIDENCE = {
-  can: { fg: "var(--pos)", bg: "var(--pos-bg)", bd: "var(--pos-bd)" },
-  dir: { fg: "var(--caution)", bg: "var(--caution-bg)", bd: "var(--caution-bd)" },
-  out: { fg: "var(--ink-2)", bg: "var(--fill)", bd: "var(--border)" },
+/**
+ * The three segments, darkest-first, for stacked composition bars. A segment's
+ * share of a mover is a quantity, not a verdict, so these are graded neutrals —
+ * the finding is over-indexing against the share of book, read off the bar.
+ */
+export const SEGMENT_MARK = ["var(--seg-1)", "var(--seg-2)", "var(--seg-3)"] as const;
+
+/** How a funnel step's conversion moved between periods. */
+export const DELTA_STYLE = {
+  worst: { fg: "var(--neg)", bg: "var(--neg-bg)", bd: "var(--neg-bd)" },
+  held: { fg: "var(--ink-2)", bg: "var(--fill)", bd: "var(--border)" },
+  base: { fg: "var(--ink-2)", bg: "var(--surface-2)", bd: "var(--border-2)" },
 } as const;

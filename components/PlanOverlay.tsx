@@ -4,6 +4,11 @@ import { s } from "@/lib/css";
 import { derivePlan } from "@/lib/derive";
 import { useApp } from "@/lib/store";
 
+/**
+ * The build plan. Not a preview of a result — the editable object itself: a
+ * numbered list of beats, in the order they will be built, which you can
+ * reorder, drop from, and add to before anything is assembled.
+ */
 export function PlanOverlay() {
   const app = useApp();
   const plan = derivePlan(app);
@@ -74,7 +79,8 @@ export function PlanOverlay() {
         {plan.settled && (
           <>
             <div style={s`padding:16px 20px 18px;max-height:64vh;overflow:auto`}>
-              <div style={s`display:flex;align-items:center;gap:9px;flex-wrap:wrap`}>
+              {/* scope: editing any of these re-plans the thread */}
+              <div style={s`display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-bottom:12px`}>
                 {plan.scopeChips.map((c) => (
                   <div key={c.k} style={s`position:relative`}>
                     <button
@@ -106,9 +112,10 @@ export function PlanOverlay() {
                 </span>
               </div>
 
-              {/* dedup banner · only when a match already exists */}
+              {/* dedup banner · only when a thread like this already exists.
+                  Continue with the one you have, or say you meant a new one. */}
               {plan.dedupShow && (
-                <div style={s`display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px;padding:10px 13px;border:1.5px dashed var(--caution-dot);background:var(--caution-bg);border-radius:11px`}>
+                <div style={s`display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;padding:10px 13px;border:1.5px dashed var(--caution-dot);background:var(--caution-bg);border-radius:11px`}>
                   <div style={s`font-size:13px;color:var(--ink);line-height:1.35`}>
                     You already have <b>Monthly review — August</b> · Revenue · this month.
                   </div>
@@ -129,19 +136,98 @@ export function PlanOverlay() {
                 </div>
               )}
 
-              {/* model context (used + available) */}
+              {/* the beats, in build order */}
+              {plan.beatRows.map((b) => (
+                <div
+                  key={b.q}
+                  style={s`display:flex;align-items:flex-start;gap:12px;border:1px solid var(--border-2);border-radius:11px;padding:12px 13px;margin-bottom:8px;background:var(--surface)`}
+                >
+                  <span
+                    className="num"
+                    style={s`flex-shrink:0;width:24px;height:24px;border-radius:7px;background:var(--ink);color:var(--surface);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600`}
+                  >
+                    {b.n}
+                  </span>
+                  <div style={s`flex:1;min-width:0`}>
+                    <div style={s`font-size:14px;font-weight:600;color:var(--ink);letter-spacing:-.01em`}>{b.q}</div>
+                    <div style={s`display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin-top:6px;font-size:13px`}>
+                      <span style={s`color:var(--accent)`}>reads {b.reads}</span>
+                      <span style={s`color:var(--border-3)`}>→</span>
+                      <span style={s`color:var(--pos)`}>builds {b.builds}</span>
+                      <span style={s`font-size:11px;color:var(--accent);background:var(--accent-bg);border:1px solid var(--accent-bd);border-radius:6px;padding:1px 7px`}>
+                        {b.atom}
+                      </span>
+                    </div>
+                  </div>
+                  <div style={s`display:flex;align-items:center;gap:2px;flex-shrink:0`}>
+                    <button
+                      onClick={() => app.onBeatUp(b.i)}
+                      disabled={b.isFirst}
+                      title="move up"
+                      style={s`width:26px;height:26px;border:1px solid var(--border);background:var(--surface);border-radius:7px;color:${b.upFg};font-size:13px;cursor:pointer`}
+                    >
+                      ↑
+                    </button>
+                    <button
+                      onClick={() => app.onBeatDown(b.i)}
+                      disabled={b.isLast}
+                      title="move down"
+                      style={s`width:26px;height:26px;border:1px solid var(--border);background:var(--surface);border-radius:7px;color:${b.downFg};font-size:13px;cursor:pointer`}
+                    >
+                      ↓
+                    </button>
+                    {b.canRemove && (
+                      <button
+                        onClick={() => app.onBeatRemove(b.i)}
+                        title="remove"
+                        style={s`width:26px;height:26px;border:1px solid var(--border);background:var(--surface);border-radius:7px;color:var(--ink-2);font-size:14px;cursor:pointer`}
+                      >
+                        ×
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+
+              {plan.hasAddable && (
+                <>
+                  <button
+                    onClick={(e) => app.onToggleBeatPicker(e)}
+                    style={s`width:100%;font-size:13px;font-weight:600;color:var(--ink-2);border:1px dashed var(--border);border-radius:9px;padding:10px 12px;background:var(--surface);cursor:pointer`}
+                  >
+                    ＋ add a beat
+                  </button>
+                  {plan.beatPicker && (
+                    <div style={s`margin-top:8px;border:1px solid var(--border);border-radius:11px;overflow:hidden;animation:panelIn .16s ease both`}>
+                      {plan.addablePool.map((a) => (
+                        <button
+                          key={a.q}
+                          className="hov-row"
+                          onClick={() => app.onAddBeat(a.q)}
+                          style={s`display:block;width:100%;text-align:left;background:var(--surface);border:none;border-bottom:1px solid var(--border-2);padding:10px 13px;cursor:pointer`}
+                        >
+                          <div style={s`font-size:13px;font-weight:600;color:var(--ink)`}>{a.q}</div>
+                          <div style={s`font-size:11px;color:var(--ink-2);margin-top:2px`}>
+                            reads {a.reads} → builds {a.builds}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+
+              {/* semantic model scope (collapsed by default — the receipt, not the point) */}
               <div style={s`margin-top:14px;border:1px solid var(--accent-bd);border-radius:11px;background:var(--accent-wash);overflow:hidden`}>
                 <button
                   onClick={app.onToggleModelCollapse}
-                  style={s`width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 13px;border:none;border-bottom:1px solid var(--accent-bd);background:var(--accent-bg);cursor:pointer`}
+                  style={s`width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 13px;border:none;background:var(--accent-bg);cursor:pointer`}
                 >
-                  <span style={s`font-size:13px;font-weight:700;color:var(--accent-deep)`}>
-                    What I&apos;m working with — your Revenue model
-                  </span>
+                  <span style={s`font-size:13px;font-weight:700;color:var(--accent-deep)`}>{plan.modelScopeLabel}</span>
                   <span style={s`font-size:13px;color:var(--accent)`}>{plan.modelToggleLabel}</span>
                 </button>
                 {plan.modelExpanded && (
-                  <div style={s`padding:12px 13px`}>
+                  <div style={s`padding:12px 13px;border-top:1px solid var(--accent-bd)`}>
                     {plan.modelGroups.map((mg) => (
                       <div key={mg.lab} style={s`margin-bottom:10px`}>
                         <div style={s`font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-2);margin-bottom:5px`}>{mg.lab}</div>
@@ -160,88 +246,32 @@ export function PlanOverlay() {
                     <div style={s`font-size:13px;color:var(--ink-2);display:flex;gap:14px;flex-wrap:wrap;margin-top:6px`}>
                       <span style={s`display:flex;align-items:center;gap:5px`}>
                         <span style={s`width:9px;height:9px;border-radius:3px;background:var(--accent-bg);border:1px solid var(--accent-bd)`} />
-                        used in this plan
+                        used by these beats
                       </span>
                       <span style={s`display:flex;align-items:center;gap:5px`}>
                         <span style={s`width:9px;height:9px;border-radius:3px;background:var(--surface);border:1px solid var(--border)`} />
-                        available · ＋ tap to add
+                        available to add
                       </span>
                     </div>
                   </div>
                 )}
               </div>
-
-              {/* questions with reads / builds / confidence */}
-              <div style={s`display:flex;align-items:center;gap:7px;margin:16px 0 9px`}>
-                <span style={s`font-size:13px;font-weight:700;color:var(--ink)`}>Your answer, as questions</span>
-                <span style={s`font-size:13px;color:var(--ink-2)`}>edit or add any</span>
-              </div>
-              {plan.questions.map((q) => (
-                <div
-                  key={q.q}
-                  style={s`display:grid;grid-template-columns:64px 1fr;gap:11px;border:1px solid var(--border-2);border-radius:11px;padding:11px 12px;margin-bottom:8px;background:var(--surface)`}
-                >
-                  <span style={s`font-size:13px;letter-spacing:.02em;color:${q.tierFg};text-align:right;padding-top:2px;line-height:1.3`}>{q.tier}</span>
-                  <div>
-                    <div style={s`display:flex;align-items:center;gap:8px;flex-wrap:wrap`}>
-                      <span style={s`font-size:13px;font-weight:600;color:var(--ink)`}>{q.q}</span>
-                      <span style={s`font-size:11px;letter-spacing:.03em;text-transform:uppercase;color:${q.confFg};background:${q.confBg};border:1px solid ${q.confBd};border-radius:8px;padding:1px 6px`}>
-                        {q.conf}
-                      </span>
-                    </div>
-                    {q.isOutside && (
-                      <div style={s`font-size:13px;color:var(--ink-2);margin-top:5px`}>{q.outside}</div>
-                    )}
-                    {q.reads && (
-                      <>
-                        <div style={s`display:flex;gap:8px;font-size:13px;color:var(--ink-2);margin-top:5px`}>
-                          <span style={s`flex-shrink:0;width:44px;color:var(--ink-2);text-transform:uppercase;font-size:11px;letter-spacing:.05em;line-height:1.5`}>reads</span>
-                          <span style={s`color:var(--accent);min-width:0`}>{q.reads}</span>
-                        </div>
-                        <div style={s`display:flex;gap:8px;font-size:13px;color:var(--ink-2);margin-top:3px`}>
-                          <span style={s`flex-shrink:0;width:44px;color:var(--ink-2);text-transform:uppercase;font-size:11px;letter-spacing:.05em;line-height:1.5`}>builds</span>
-                          <span style={s`color:var(--pos);min-width:0`}>{q.builds}</span>
-                        </div>
-                      </>
-                    )}
-                  </div>
-                </div>
-              ))}
-              <div style={s`font-size:13px;font-weight:600;color:var(--ink-2);border:1px dashed var(--border);border-radius:9px;padding:9px 12px;text-align:center`}>
-                ＋ add a question…
-              </div>
             </div>
 
             {/* footer */}
-            <div style={s`display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px 20px;border-top:1px solid var(--border-2);background:var(--sunk)`}>
-              <div style={s`display:flex;gap:12px;font-size:13px;color:var(--ink-2);flex-wrap:wrap`}>
-                <span style={s`display:flex;align-items:center;gap:5px`}>
-                  <span style={s`width:9px;height:9px;border-radius:3px;background:var(--pos-bg);border:1px solid var(--pos-bd)`} />
-                  can answer
-                </span>
-                <span style={s`display:flex;align-items:center;gap:5px`}>
-                  <span style={s`width:9px;height:9px;border-radius:3px;background:var(--caution-bg);border:1px solid var(--caution-bd)`} />
-                  directional
-                </span>
-                <span style={s`display:flex;align-items:center;gap:5px`}>
-                  <span style={s`width:9px;height:9px;border-radius:3px;background:var(--fill);border:1px solid var(--border)`} />
-                  outside
-                </span>
-              </div>
-              <div style={s`display:flex;gap:8px`}>
-                <button
-                  onClick={app.onCancelPlan}
-                  style={s`font-size:13px;font-weight:600;color:var(--ink-2);background:var(--surface);border:1px solid var(--border);border-radius:9px;padding:8px 14px;cursor:pointer`}
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={app.onRunPlan}
-                  style={s`font-size:13px;font-weight:600;color:var(--surface);background:var(--accent);border:1px solid var(--accent);border-radius:9px;padding:8px 16px;cursor:pointer`}
-                >
-                  Build the view →
-                </button>
-              </div>
+            <div style={s`display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:13px 20px;border-top:1px solid var(--border-2);background:var(--sunk)`}>
+              <button
+                onClick={app.onCancelPlan}
+                style={s`font-size:13px;font-weight:600;color:var(--ink-2);background:var(--surface);border:1px solid var(--border);border-radius:9px;padding:8px 14px;cursor:pointer`}
+              >
+                Cancel
+              </button>
+              <button
+                onClick={app.onRunPlan}
+                style={s`font-size:13px;font-weight:600;color:var(--surface);background:var(--accent);border:1px solid var(--accent);border-radius:9px;padding:8px 16px;cursor:pointer`}
+              >
+                Confirm &amp; run →
+              </button>
             </div>
           </>
         )}

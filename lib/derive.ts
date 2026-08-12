@@ -8,7 +8,14 @@
  * numbers and these functions decide how they look).
  */
 import {
+  ACT_FUNNEL,
+  ACT_GUARDRAILS,
+  ACT_REVIEW_FUNNEL,
+  ACT_WORKLIST,
+  ADDABLE_BEATS,
   BANDS,
+  BRIDGE,
+  BRIDGE_SCALE,
   CHURN_ACCOUNTS,
   DEEPEN,
   FOCUS_LINES,
@@ -16,26 +23,31 @@ import {
   GUARDRAILS,
   LEVELS,
   MODEL_CELLS,
-  MODEL_TAGS,
   MOVEMENTS,
   PERIODS,
-  PLAN_Q,
-  RESOLVE,
+  REVIEW_BRIDGE,
+  REVIEW_BRIDGE_SCALE,
   REVIEW_LINES,
   SAVED,
+  SEG_COMPOSITION,
   SEV_LABEL,
   THREAD_TYPES,
   WORKLIST,
+  modelTagsFor,
+  resolveBeatsFor,
 } from "./data";
-import { CONFIDENCE, MARK, SEV_STYLE, TONE } from "./tokens";
+import { DELTA_STYLE, MARK, SEGMENT_MARK, SEV_STYLE, TONE } from "./tokens";
 import type {
+  BridgeStep,
   BuiltThread,
+  FunnelTrack,
   Plan,
+  PlanBeat,
   PlanScope,
   RowState,
   Severity,
-  ThreadKind,
   View,
+  Workflow,
 } from "./types";
 
 /**
@@ -75,6 +87,49 @@ export function deriveMeta(
     else metaState = "default · watch";
   }
   return { metaView: VIEW_LABELS[view] ?? "", metaState };
+}
+
+/* ---------- workflow ---------- */
+
+/**
+ * Which Atlas nodes open onto a live surface. Everything else on the map is
+ * drawn and named but not yet walkable.
+ */
+export const RUNNABLE_WORKFLOWS: Workflow[] = ["revenue", "activation"];
+
+export function isWorkflow(id: string | null | undefined): id is Workflow {
+  return !!id && (RUNNABLE_WORKFLOWS as string[]).includes(id);
+}
+
+/**
+ * The two workflows read at different altitudes and cadences, and that changes
+ * the words around every screen — the crumb, the period, the thread title.
+ */
+export function deriveWorkflowChrome(wf: Workflow) {
+  const activation = wf === "activation";
+  return {
+    isRevenue: !activation,
+    isActivation: activation,
+    name: activation ? "Activation" : "Revenue engine",
+
+    /** Short form, used where a thread title needs the workflow not the node. */
+    shortName: activation ? "Activation" : "Revenue",
+    crumbTop: activation ? "Functional" : "Company",
+    nowSub: activation ? "this week" : "this month",
+
+    /** Same period, phrased for prose rather than for a label. */
+    nowNoun: activation ? "the week" : "the month",
+
+    /** Model view is written up for Revenue only; Activation's is still a stub. */
+    showModelBtn: !activation,
+    reviewCrumb: activation
+      ? "thread · Functional › Activation"
+      : "thread · Company › Revenue engine",
+    reviewTitle: activation ? "Activation · Weekly review" : "Revenue · Monthly review",
+    reviewSub: activation ? "this week vs last" : "August · compared with July",
+    period: activation ? "this week vs last" : "this month vs last",
+    periodNoun: activation ? "this week" : "August",
+  };
 }
 
 /* ---------- atlas ---------- */
@@ -159,11 +214,192 @@ export function deriveGuardrails() {
   });
 }
 
-export function deriveMovements() {
-  return MOVEMENTS.map((m) => ({
-    ...m,
-    fg: m.sign === "pos" ? "var(--pos)" : m.k === "Churn" ? "var(--neg)" : "var(--caution)",
-    tick: m.sign === "pos" ? "var(--pos-dot)" : m.k === "Churn" ? "var(--neg-dot)" : "var(--caution-dot)",
+/* ---------- movement bridge ---------- */
+
+/**
+ * Geometry for a movement bridge: an opening balance, the movers that changed
+ * it, and the closing balance. Each mover's bar is *floated* — it starts where
+ * the running total stood — so the picture reconciles rather than just ranks.
+ *
+ * Laid out in the prototype's 560x242 design space and emitted as percentages,
+ * so the chart scales with its column while bar widths stay fixed.
+ */
+const BRIDGE_BASELINE = 214;
+const BRIDGE_BAR_W = 52;
+const BRIDGE_XS = [39, 125, 211, 297, 383, 469];
+const BRIDGE_VIEW_W = 560;
+
+/** `scale` is px per unit — the caller tunes it so the tallest bar fits. */
+export function deriveBridge(seq: BridgeStep[], scale: number) {
+  const pct = (x: number) => `${Math.round((x / BRIDGE_VIEW_W) * 1000) / 10}%`;
+  const round = (n: number) => Math.round(n * 10) / 10;
+
+  let cum = 0;
+  const bars = [];
+  const conns = [];
+
+  for (let i = 0; i < seq.length; i++) {
+    const b = seq[i];
+    let top: number;
+    let h: number;
+    let fill: string;
+    let vfill: string;
+
+    if (b.kind === "full") {
+      top = BRIDGE_BASELINE - b.val * scale;
+      h = b.val * scale;
+      fill = MARK.base;
+      vfill = "var(--ink)";
+      cum = b.val;
+    } else if (b.kind === "pos") {
+      const to = cum + b.val;
+      top = BRIDGE_BASELINE - to * scale;
+      h = b.val * scale;
+      fill = "var(--pos-dot)";
+      vfill = "var(--pos)";
+      cum = to;
+    } else if (b.kind === "neg") {
+      top = BRIDGE_BASELINE - cum * scale;
+      h = b.val * scale;
+      fill = "var(--neg-dot)";
+      vfill = "var(--neg)";
+      cum = cum - b.val;
+    } else {
+      /* A mover that didn't move still gets a mark, drawn as a rule on the
+         running total — "flat" is an answer, not an absence. */
+      top = BRIDGE_BASELINE - cum * scale - 1.5;
+      h = 3;
+      fill = MARK.flat;
+      vfill = "var(--ink-2)";
+    }
+
+    bars.push({
+      name: b.name,
+      val: b.label,
+      leftPct: pct(BRIDGE_XS[i]),
+      top: round(top),
+      h: round(h),
+      fill,
+      vfill,
+      valTop: round(top - 19),
+    });
+
+    if (i < seq.length - 1) {
+      conns.push({
+        leftPct: pct(BRIDGE_XS[i] + BRIDGE_BAR_W),
+        widthPct: pct(BRIDGE_XS[i + 1] - (BRIDGE_XS[i] + BRIDGE_BAR_W)),
+        top: round(BRIDGE_BASELINE - cum * scale),
+      });
+    }
+  }
+
+  return { bars, conns };
+}
+
+/** The live surface's bridge: this period's opening -> movers -> closing. */
+export function deriveSurfaceBridge() {
+  return deriveBridge(BRIDGE, BRIDGE_SCALE);
+}
+
+/**
+ * The review's bridge reads one level up: not the movers themselves but how
+ * *net-new* changed, so the bars are deltas against the prior period.
+ */
+export function deriveReviewBridge() {
+  return deriveBridge(REVIEW_BRIDGE, REVIEW_BRIDGE_SCALE);
+}
+
+/**
+ * Each mover's segment composition. The stacked bar answers "who did this
+ * move?" — and over-indexing against the 40% share of book is the finding.
+ */
+export function deriveSegComposition() {
+  return SEG_COMPOSITION.map((s) => ({
+    ...s,
+    parts: [
+      { w: `${s.smb}%`, fill: SEGMENT_MARK[0] },
+      { w: `${s.mid}%`, fill: SEGMENT_MARK[1] },
+      { w: `${s.ent}%`, fill: SEGMENT_MARK[2] },
+    ],
+    sub: `SMB ${s.smb}% · Mid ${s.mid}% · Ent ${s.ent}%`,
+  }));
+}
+
+export const SEGMENT_LEGEND = [
+  { label: "SMB", fill: SEGMENT_MARK[0] },
+  { label: "Mid-market", fill: SEGMENT_MARK[1] },
+  { label: "Enterprise", fill: SEGMENT_MARK[2] },
+];
+
+/** Kept for the record: the movers as a flat list, which no screen draws now. */
+export function movementList() {
+  return MOVEMENTS;
+}
+
+/* ---------- activation workflow ---------- */
+
+export function deriveActGuardrails() {
+  return ACT_GUARDRAILS.map((g) => {
+    const s = SEV_STYLE[g.sev];
+    return {
+      ...g,
+      dot: g.neutral ? "var(--ink-3)" : s.dot,
+      bg: g.sev === "nominal" ? "var(--surface-2)" : s.bg,
+      bd: g.sev === "nominal" ? "var(--border-2)" : s.bd,
+      valFg: g.neutral ? "var(--ink-2)" : g.sev === "nominal" ? "var(--ink)" : s.fg,
+    };
+  });
+}
+
+/**
+ * A funnel track, by motion. `lens` decides what the worst step is marked as:
+ * on the live surface it is the biggest leak ("worst"), in the review it is the
+ * step that changed ("moved") — same bar, different question.
+ */
+function mapFunnel(tracks: FunnelTrack[], lens: "level" | "delta") {
+  return tracks.map((t) => ({
+    ...t,
+    metaFg: t.metaTone === "held" ? "var(--pos)" : "var(--ink-2)",
+    steps: t.steps.map((sp) => ({
+      ...sp,
+      barBg: sp.worst ? "var(--neg-dot)" : "var(--accent)",
+      barW: `${sp.w}%`,
+      convFg: sp.convWorst ? "var(--neg)" : "var(--ink-3)",
+      convWt: sp.convWorst ? "600" : "500",
+      convMark: sp.convWorst ? (lens === "delta" ? " ◀ moved" : " ◀ worst") : "",
+      drop: sp.drop || "",
+    })),
+  }));
+}
+
+export function deriveActFunnel() {
+  return mapFunnel(ACT_FUNNEL, "level");
+}
+
+export function deriveActReviewFunnel() {
+  return mapFunnel(ACT_REVIEW_FUNNEL, "delta").map((t) => ({
+    ...t,
+    steps: t.steps.map((sp) => {
+      const d = DELTA_STYLE[sp.deltaKind ?? "held"];
+      return { ...sp, deltaFg: d.fg, deltaBg: d.bg, deltaBd: d.bd };
+    }),
+  }));
+}
+
+export function deriveActWorklist() {
+  return ACT_WORKLIST.map((w) => {
+    const s = SEV_STYLE[w.sev];
+    return { ...w, dot: s.dot, sevFg: s.fg, sevBg: s.bg, sevLabel: SEV_LABEL[w.sev].label };
+  });
+}
+
+/** The Activation review is four cards, revealed in order rather than eight rows. */
+export const ACT_REVIEW_CARDS = 4;
+
+export function deriveActReviewReveal(threadReveal: number) {
+  return Array.from({ length: ACT_REVIEW_CARDS }, (_, i) => ({
+    op: threadReveal > i ? 1 : 0,
+    tf: threadReveal > i ? "none" : "translateY(10px)",
   }));
 }
 
@@ -196,6 +432,7 @@ export function deriveWorklist(
       sevLabel: SEV_LABEL[w.sev].label,
       actionable: !done && !dismissed,
       done,
+
       /**
        * The prototype gated the result line on `done` alone, so the
        * 'Snoozed 3 days' / 'Dismissed' branches of doneLabel below could never
@@ -313,8 +550,13 @@ export function deriveFocusRows(threadReveal: number) {
 export const churnAccounts = CHURN_ACCOUNTS;
 
 /** A thread is still assembling while its rows have not all revealed. */
-export function isThreadBuilding(view: View, threadReveal: number): boolean {
-  if (view === "review") return threadReveal < REVIEW_LINES.length;
+export function isThreadBuilding(
+  view: View,
+  threadReveal: number,
+  wf: Workflow = "revenue",
+): boolean {
+  if (view === "review")
+    return threadReveal < (wf === "activation" ? ACT_REVIEW_CARDS : REVIEW_LINES.length);
   if (view === "focus") return threadReveal < FOCUS_LINES.length;
   return false;
 }
@@ -323,6 +565,8 @@ export function isThreadBuilding(view: View, threadReveal: number): boolean {
 
 export function derivePlan(st: {
   plan: Plan | null;
+  planBeats: PlanBeat[];
+  beatPicker: boolean;
   planScope: PlanScope | null;
   planTitleOverride: string | null;
   dedupDismissed: boolean;
@@ -333,8 +577,9 @@ export function derivePlan(st: {
 }) {
   const plan = st.plan;
   const sc = st.planScope ?? ({} as Partial<PlanScope>);
+  const wf: Workflow = plan?.wf ?? "revenue";
 
-  const resolveBeats = (plan ? RESOLVE[plan.kind] || [] : []).map((b, i) => {
+  const resolveBeats = (plan ? resolveBeatsFor(plan.kind, wf) : []).map((b, i) => {
     const done = i < st.resolveIdx;
     const active = i === st.resolveIdx;
     return {
@@ -352,10 +597,11 @@ export function derivePlan(st: {
     };
   });
 
+  const tags = modelTagsFor(wf);
   const modelGroups = [
-    { lab: "metrics", tags: MODEL_TAGS.metrics },
-    { lab: "ways to slice", tags: MODEL_TAGS.slices },
-    { lab: "things", tags: MODEL_TAGS.things },
+    { lab: "metrics", tags: tags.metrics },
+    { lab: "ways to slice", tags: tags.slices },
+    { lab: "things", tags: tags.things },
   ].map((g) => ({
     ...g,
     tags: g.tags.map((t) => ({
@@ -366,16 +612,38 @@ export function derivePlan(st: {
     })),
   }));
 
+  /* The plan IS the build order, so beats are numbered by position and the
+     arrows move them. Bounds live here, not in the click handlers. */
+  const beatRows = st.planBeats.map((b, i) => ({
+    ...b,
+    n: String(i + 1),
+    i,
+    isFirst: i === 0,
+    isLast: i === st.planBeats.length - 1,
+    canRemove: st.planBeats.length > 1,
+    upFg: i === 0 ? "var(--border-3)" : "var(--ink-2)",
+    downFg: i === st.planBeats.length - 1 ? "var(--border-3)" : "var(--ink-2)",
+  }));
+
+  const addablePool = (ADDABLE_BEATS[wf] ?? []).filter(
+    (p) => !st.planBeats.some((b) => b.q === p.q),
+  );
+
   const base = {
     open: !!plan,
     resolving: !!plan && !st.planSettled,
     settled: !!plan && st.planSettled,
     headline:
       !!plan && !st.planSettled
-        ? "Putting together how I’d answer that…"
-        : "Here’s how I’d answer that — edit before I build.",
+        ? "Putting the plan together…"
+        : "The plan — reorder, add, or run.",
     resolveBeats,
+    beatRows,
+    addablePool,
+    hasAddable: addablePool.length > 0,
+    beatPicker: st.beatPicker && addablePool.length > 0,
     modelGroups,
+    modelScopeLabel: `What this works with — your ${wf === "activation" ? "Activation" : "Revenue"} model`,
     modelExpanded: !st.modelCollapsed,
     modelToggleLabel: st.modelCollapsed ? "expand ▾" : "collapse ▴",
   };
@@ -385,18 +653,18 @@ export function derivePlan(st: {
       ...base,
       typePill: "",
       title: "",
-      questions: [] as ReturnType<typeof mapQuestions>,
       dedupShow: false,
       scopeChips: [] as ScopeChip[],
     };
   }
 
   const periodWord = (sc.period || "this month vs last").split(" vs")[0];
+  const subject = wf === "activation" ? "activation" : "revenue";
   const title =
     st.planTitleOverride ||
     (plan.kind === "focus"
       ? `How SMB is doing — its share of the book ${periodWord}, what moved, what it keeps`
-      : `How revenue did ${periodWord} — where we landed, what moved, what we kept, what’s different`);
+      : `How ${subject} did ${periodWord} — where we landed, what moved, what we kept, what’s different`);
 
   const chipBase: Array<{ k: string; v: string; label?: string }> =
     plan.kind === "focus"
@@ -428,9 +696,15 @@ export function derivePlan(st: {
     ...base,
     typePill: plan.type || plan.label || "Review",
     title,
-    questions: mapQuestions(plan.kind),
+
+    /**
+     * A Monthly review of Revenue already exists in Your threads, so building a
+     * second one silently would leave two near-identical threads side by side.
+     * The banner offers the one you have before it offers a duplicate.
+     */
     dedupShow:
       plan.kind === "review" &&
+      wf === "revenue" &&
       sc.period === "this month vs last" &&
       !st.dedupDismissed,
     scopeChips,
@@ -447,23 +721,6 @@ export interface ScopeChip {
   cursor: string;
 }
 
-function mapQuestions(kind: ThreadKind) {
-  return (PLAN_Q[kind] || PLAN_Q.review).map((q) => {
-    const cc = CONFIDENCE[q.confKind] ?? CONFIDENCE.can;
-    const tc =
-      ({ do: "var(--caution)", out: "var(--ink-2)" } as Record<string, string>)[q.tierClass ?? ""] ||
-      "var(--pos)";
-    return {
-      ...q,
-      confFg: cc.fg,
-      confBg: cc.bg,
-      confBd: cc.bd,
-      tierFg: tc,
-      isOutside: q.confKind === "out",
-    };
-  });
-}
-
 /* ---------- rail + saved threads ---------- */
 
 export type IconType = "review" | "focus" | "daily";
@@ -477,6 +734,7 @@ export function deriveSavedGroups(builtThreads: BuiltThread[], demoEmpty = false
     title: v.title,
     meta: v.meta,
     kind: v.kind,
+    wf: v.wf,
     cur: i === 0,
     fresh: true,
     updated: false,
@@ -498,6 +756,7 @@ export function deriveSavedGroups(builtThreads: BuiltThread[], demoEmpty = false
         title: v.title,
         meta: v.meta,
         kind: v.kind,
+        wf: v.wf ?? ("revenue" as Workflow),
         cur: false,
         fresh: !!v.fresh,
         bd: v.updated ? "var(--accent-bd)" : "var(--border-2)",

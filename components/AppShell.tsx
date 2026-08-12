@@ -3,7 +3,13 @@
 import type { ReactNode } from "react";
 
 import { s } from "@/lib/css";
-import { deriveMeta, deriveSavedGroups, deriveThreadTypes } from "@/lib/derive";
+import {
+  deriveMeta,
+  deriveSavedGroups,
+  deriveThreadTypes,
+  deriveWorkflowChrome,
+} from "@/lib/derive";
+import { DEV_AUTH_BYPASS } from "@/lib/auth/devBypass";
 import { useApp } from "@/lib/store";
 import { useAnnotations } from "@/lib/useAnnotations";
 import { DeepenPanel } from "./DeepenPanel";
@@ -77,7 +83,15 @@ function ProductChrome({ user }: { user: SessionUser }) {
                 </div>
               </div>
               <div style={s`height:1px;background:var(--border-2);margin:4px 2px`} />
-              {/* POST so no prefetch or stray GET can sign someone out. */}
+              {/* With auth off there is no session to end, and signing out
+                  would land on a /login that has no project behind it. Say so
+                  instead of offering a button that strands you. */}
+              {DEV_AUTH_BYPASS ? (
+                <div style={s`padding:8px 10px;font-size:13px;color:var(--ink-2);line-height:1.4`}>
+                  Auth is off for local development — this is a stub session.
+                </div>
+              ) : (
+              /* POST so no prefetch or stray GET can sign someone out. */
               <form action="/auth/signout" method="post">
                 <button
                   type="submit"
@@ -87,6 +101,7 @@ function ProductChrome({ user }: { user: SessionUser }) {
                   <span style={s`font-size:14px;color:var(--ink-2)`}>⏻</span>Sign out
                 </button>
               </form>
+              )}
             </div>
           </>
         )}
@@ -106,6 +121,7 @@ function Rail() {
   const app = useApp();
   // No brand mark here — the global header directly above already carries it.
   // This is an action rail, not a workspace switcher.
+
   return (
     <div style={s`width:62px;flex-shrink:0;background:var(--surface-2);border-right:1px solid var(--border);display:flex;flex-direction:column;align-items:center;padding:14px 0;gap:8px;z-index:20`}>
       <button
@@ -180,7 +196,7 @@ function SavedThreads() {
                 <div style={s`font-size:13px;color:${v.metaFg};margin-top:2px`}>· {v.meta}</div>
               </div>
               <button
-                onClick={() => app.onRunView(v.kind)}
+                onClick={() => app.onRunView(v.kind, v.wf)}
                 style={s`flex-shrink:0;font-size:13px;font-weight:600;color:var(--accent);border:1px solid var(--accent-bd);background:var(--accent-bg);border-radius:6px;padding:3px 9px;cursor:pointer`}
               >
                 run
@@ -196,6 +212,7 @@ function SavedThreads() {
 function NewThreadPicker() {
   const app = useApp();
   const groups = deriveThreadTypes();
+  const wf = deriveWorkflowChrome(app.workflow);
 
   return (
     <div style={s`position:fixed;inset:0;z-index:48`} onClick={app.onToggleNewPicker}>
@@ -206,7 +223,7 @@ function NewThreadPicker() {
         <div style={s`padding:12px 14px 9px;border-bottom:1px solid var(--border-2);background:var(--sunk)`}>
           <div style={s`font-weight:700;font-size:13px`}>New thread</div>
           <div style={s`font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-2);margin-top:2px`}>
-            in Revenue engine · what this workflow affords
+            in {wf.name} · what this workflow affords
           </div>
         </div>
         <div style={s`padding:6px 8px 10px;max-height:60vh;overflow:auto`}>

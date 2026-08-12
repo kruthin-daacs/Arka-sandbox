@@ -3,34 +3,40 @@
 import { s } from "@/lib/css";
 import {
   IS_COPILOT,
+  SEGMENT_LEGEND,
+  deriveActFunnel,
+  deriveActGuardrails,
+  deriveActWorklist,
   deriveGuardrails,
   deriveModelCells,
-  deriveMovements,
+  deriveSegComposition,
+  deriveSurfaceBridge,
+  deriveWorkflowChrome,
   deriveWorklist,
 } from "@/lib/derive";
 import { DEFER } from "@/lib/data";
 import { useApp } from "@/lib/store";
+import { FunnelTracks } from "@/components/FunnelTracks";
+import { MovementBridge } from "@/components/MovementBridge";
 
-/** Screen 2 — the live operating surface for one node (Revenue engine). */
+/**
+ * Screen 2 — the live operating surface for one workflow. Two are written up:
+ * Revenue engine (Company altitude, monthly) and Activation (Functional,
+ * weekly). Both speak in the mirror voice: what the levels are right now.
+ * Change belongs to a Review thread.
+ */
 export function Surface() {
   const app = useApp();
-  const guardrails = deriveGuardrails();
-  const movements = deriveMovements();
-  const { worklist, openCount, hasWork, worklistEmpty } = deriveWorklist(
-    app.rows,
-    app.menuFor,
-    app.demoSteady,
-  );
-  const steady = app.demoSteady;
+  const wf = deriveWorkflowChrome(app.workflow);
   const modelCells = deriveModelCells();
 
   const modelBtnBg = app.modelView ? "var(--ink)" : "var(--surface)";
   const modelBtnFg = app.modelView ? "var(--surface)" : "var(--ink)";
   const modelBtnBd = app.modelView ? "var(--ink)" : "var(--border)";
 
-  const goalSelBd = app.selectedBlock === "goal" ? "var(--accent)" : "var(--border)";
-  const goalSelShadow =
-    app.selectedBlock === "goal" ? "0 0 0 3px var(--accent-bg)" : "var(--shadow-sm)";
+  /* Model view is only written up for Revenue, so leaving Activation can't
+     strand you in an empty one. */
+  const modelOpen = app.modelView && wf.showModelBtn;
 
   return (
     <div style={s`max-width:1160px;margin:0 auto;padding:20px 26px 90px;animation:vFade .4s ease both`}>
@@ -43,16 +49,18 @@ export function Surface() {
           ⌂ Atlas
         </button>
         <div style={s`display:flex;align-items:center;gap:8px`}>
-          <span style={s`color:var(--ink-2);font-size:14px`}>Company</span>
+          <span style={s`color:var(--ink-2);font-size:14px`}>{wf.crumbTop}</span>
           <span style={s`color:var(--border)`}>›</span>
-          <span style={s`font-weight:700;font-size:14px;letter-spacing:-.01em`}>Revenue engine</span>
+          <span style={s`font-weight:700;font-size:14px;letter-spacing:-.01em`}>{wf.name}</span>
         </div>
-        <button
-          onClick={app.toggleModel}
-          style={s`margin-left:auto;display:flex;align-items:center;gap:7px;background:${modelBtnBg};border:1px solid ${modelBtnBd};border-radius:8px;padding:7px 12px;color:${modelBtnFg};font-weight:600;font-size:13px;cursor:pointer`}
-        >
-          ⊞ Model view
-        </button>
+        {wf.showModelBtn && (
+          <button
+            onClick={app.toggleModel}
+            style={s`margin-left:auto;display:flex;align-items:center;gap:7px;background:${modelBtnBg};border:1px solid ${modelBtnBd};border-radius:8px;padding:7px 12px;color:${modelBtnFg};font-weight:600;font-size:13px;cursor:pointer`}
+          >
+            ⊞ Model view
+          </button>
+        )}
       </div>
 
       {/* first-thread guide (one-time; walked-to-once, not permanent furniture) */}
@@ -60,7 +68,7 @@ export function Surface() {
         <div style={s`display:flex;align-items:center;gap:14px;background:var(--accent-wash);border:1px solid var(--accent-bd);border-left:2px solid var(--accent);border-radius:13px;padding:14px 16px;margin-bottom:18px;animation:vFade .35s ease both`}>
           <div style={s`flex:1;min-width:0`}>
             <div style={s`font-size:14px;font-weight:700;color:var(--ink)`}>
-              This is your Revenue engine. Start with a look at the month.
+              This is your {wf.name}. Start with a look at {wf.nowNoun}.
             </div>
             <div style={s`font-size:13px;color:var(--ink-2);margin-top:2px`}>
               Arka builds it for you — you can start anything else from ＋ New any time.
@@ -70,7 +78,7 @@ export function Surface() {
             onClick={app.onOpenReview}
             style={s`flex-shrink:0;display:flex;align-items:center;gap:7px;background:var(--accent);color:var(--surface);border:none;border-radius:10px;padding:9px 15px;font-weight:700;font-size:13px;cursor:pointer`}
           >
-            Try a Review of this month <span style={s`font-size:14px`}>→</span>
+            Try a Review of {wf.nowSub} <span style={s`font-size:14px`}>→</span>
           </button>
           <button
             onClick={app.onDismissGuide}
@@ -82,7 +90,7 @@ export function Surface() {
       )}
 
       {/* MODEL VIEW (alternate full-screen state) */}
-      {app.modelView && (
+      {modelOpen && (
         <div style={s`animation:vFade .3s ease both`}>
           <div style={s`font-size:11px;letter-spacing:.16em;color:var(--ink-2);text-transform:uppercase;margin-bottom:10px`}>
             The model behind this surface
@@ -101,220 +109,351 @@ export function Surface() {
         </div>
       )}
 
-      {/* LIVE SURFACE */}
-      {!app.modelView && (
-        <div style={s`display:grid;grid-template-columns:1fr 340px;gap:22px;align-items:start`}>
-          {/* MONITOR REGISTER column */}
-          <div style={s`display:flex;flex-direction:column;gap:14px;min-width:0`}>
-            <div style={s`display:flex;align-items:baseline;gap:10px`}>
-              <span style={s`font-weight:800;font-size:19px;letter-spacing:-.02em`}>Now</span>
-              <span style={s`font-size:13px;color:var(--ink-2)`}>this month</span>
+      {!modelOpen && (wf.isActivation ? <ActivationSurface /> : <RevenueSurface />)}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ *
+ * Revenue engine — a goal, the movers behind it, and today's worklist
+ * ------------------------------------------------------------------ */
+
+function RevenueSurface() {
+  const app = useApp();
+  const guardrails = deriveGuardrails();
+  const bridge = deriveSurfaceBridge();
+  const segComp = deriveSegComposition();
+  const { worklist, openCount, hasWork, worklistEmpty } = deriveWorklist(
+    app.rows,
+    app.menuFor,
+    app.demoSteady,
+  );
+  const steady = app.demoSteady;
+
+  const goalSelBd = app.selectedBlock === "goal" ? "var(--accent)" : "var(--border)";
+  const goalSelShadow =
+    app.selectedBlock === "goal" ? "0 0 0 3px var(--accent-bg)" : "var(--shadow-sm)";
+
+  return (
+    <div style={s`display:grid;grid-template-columns:1fr 340px;gap:22px;align-items:start`}>
+      {/* MONITOR REGISTER column */}
+      <div style={s`display:flex;flex-direction:column;gap:14px;min-width:0`}>
+        <div style={s`display:flex;align-items:baseline;gap:10px`}>
+          <span style={s`font-weight:800;font-size:19px;letter-spacing:-.02em`}>Now</span>
+          <span style={s`font-size:13px;color:var(--ink-2)`}>this month</span>
+        </div>
+
+        {/* resting state: nothing needs attention */}
+        {steady && (
+          <div style={s`background:var(--surface);border:1px solid var(--border);border-left:3px solid var(--pos-dot);border-radius:13px;padding:16px 18px;box-shadow:var(--shadow-sm);animation:vFade .4s ease both`}>
+            <div style={s`display:flex;align-items:center;gap:8px;margin-bottom:7px`}>
+              <span style={s`width:9px;height:9px;border-radius:50%;background:var(--pos-dot)`} />
+              <span style={s`font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--pos);font-weight:600`}>
+                All steady
+              </span>
             </div>
+            <div style={s`font-size:19px;font-weight:700;letter-spacing:-.02em;line-height:1.25;margin-bottom:5px`}>
+              Nothing needs you this month — every driver is within its normal range.
+            </div>
+            <div style={s`color:var(--ink-2);font-size:14px`}>
+              Recurring revenue is holding and retention is on its floor.
+            </div>
+          </div>
+        )}
 
-            {/* resting state: nothing needs attention */}
-            {steady && (
-              <div style={s`background:var(--surface);border:1px solid var(--border);border-left:3px solid var(--pos-dot);border-radius:13px;padding:16px 18px;box-shadow:var(--shadow-sm);animation:vFade .4s ease both`}>
-                <div style={s`display:flex;align-items:center;gap:8px;margin-bottom:7px`}>
-                  <span style={s`width:9px;height:9px;border-radius:50%;background:var(--pos-dot)`} />
-                  <span style={s`font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--pos);font-weight:600`}>
-                    All steady
-                  </span>
-                </div>
-                <div style={s`font-size:19px;font-weight:700;letter-spacing:-.02em;line-height:1.25;margin-bottom:5px`}>
-                  Nothing needs you this month — every driver is within its normal range.
-                </div>
-                <div style={s`color:var(--ink-2);font-size:14px`}>
-                  Recurring revenue is holding and retention is on its floor.
-                </div>
-              </div>
-            )}
-
-            {/* lead insight (loudness/ordering only — existing signals surfaced) */}
-            {IS_COPILOT && !steady && (
-              <div style={s`background:var(--surface);border:1px solid var(--border);border-left:3px solid var(--caution-dot);border-radius:13px;padding:16px 18px;box-shadow:var(--shadow-sm);animation:vFade .4s ease both`}>
-                <div style={s`display:flex;align-items:center;gap:8px;margin-bottom:7px`}>
-                  <span style={s`width:9px;height:9px;border-radius:50%;background:var(--caution-dot)`} />
-                  <span style={s`font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--caution);font-weight:600`}>
-                    Needs a look
-                  </span>
-                </div>
-                <div style={s`font-size:19px;font-weight:700;letter-spacing:-.02em;line-height:1.25;margin-bottom:5px`}>
-                  Retention is dragging the month — <span className="num">NRR 98.3%</span>, below the 100% floor.
-                </div>
-                <div style={s`color:var(--ink-2);font-size:14px;margin-bottom:13px`}>
-                  Churn ran <span className="num" style={s`color:var(--neg)`}>+$0.07M</span> vs last month,
-                  concentrated in a few SMB accounts. Everything else is pacing ahead.
-                </div>
-                <button
-                  onClick={app.onOpenReview}
-                  style={s`display:flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--accent-bd);border-radius:8px;padding:8px 14px;color:var(--accent);font-weight:600;font-size:13px;cursor:pointer`}
-                >
-                  Review the month <span style={s`font-size:13px`}>→</span>
-                </button>
-              </div>
-            )}
-
-            {/* goal + factor + guardrails (selectable block) */}
-            <div
-              onClick={() => app.onSelectBlock("goal")}
-              style={s`background:var(--surface);border:1px solid ${goalSelBd};border-radius:14px;padding:18px 20px;cursor:pointer;box-shadow:${goalSelShadow};transition:border-color .15s`}
+        {/* lead insight (loudness/ordering only — existing signals surfaced) */}
+        {IS_COPILOT && !steady && (
+          <div style={s`background:var(--surface);border:1px solid var(--border);border-left:3px solid var(--caution-dot);border-radius:13px;padding:16px 18px;box-shadow:var(--shadow-sm);animation:vFade .4s ease both`}>
+            <div style={s`display:flex;align-items:center;gap:8px;margin-bottom:7px`}>
+              <span style={s`width:9px;height:9px;border-radius:50%;background:var(--caution-dot)`} />
+              <span style={s`font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--caution);font-weight:600`}>
+                Needs a look
+              </span>
+            </div>
+            <div style={s`font-size:19px;font-weight:700;letter-spacing:-.02em;line-height:1.25;margin-bottom:5px`}>
+              Retention is dragging the month — <span className="num">NRR 98.3%</span>, below the 100% floor.
+            </div>
+            <div style={s`color:var(--ink-2);font-size:14px;margin-bottom:13px`}>
+              Churn ran <span className="num" style={s`color:var(--neg)`}>+$0.07M</span> vs last month,
+              concentrated in a few SMB accounts. Everything else is pacing ahead.
+            </div>
+            <button
+              onClick={app.onOpenReview}
+              style={s`display:flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--accent-bd);border-radius:8px;padding:8px 14px;color:var(--accent);font-weight:600;font-size:13px;cursor:pointer`}
             >
-              <div style={s`display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap`}>
-                <div>
-                  <div style={s`font-size:11px;letter-spacing:.14em;color:var(--ink-2);text-transform:uppercase;margin-bottom:6px`}>
-                    Recurring revenue
-                  </div>
-                  <div style={s`display:flex;align-items:baseline;gap:14px`}>
-                    <span className="num" style={s`font-size:30px;font-weight:600;letter-spacing:-.02em`}>$4.98M</span>
-                    <span style={s`font-size:14px;color:var(--ink-2)`}>
-                      → ARR <span style={s`color:var(--ink);font-weight:600`}>$59.8M</span>
-                    </span>
-                  </div>
-                  <div style={s`font-size:13px;color:var(--ink-2);margin-top:8px`}>≈ 121K active paid seats × $41 ARPU</div>
-                </div>
-              </div>
+              Review the month <span style={s`font-size:13px`}>→</span>
+            </button>
+          </div>
+        )}
 
-              <div style={s`display:flex;gap:8px;flex-wrap:wrap;margin-top:15px`}>
-                {guardrails.map((g) => (
-                  <div
-                    key={g.id}
-                    style={s`display:flex;align-items:center;gap:8px;background:${g.bg};border:1px solid ${g.bd};border-radius:9px;padding:7px 11px`}
-                  >
-                    <span style={s`width:8px;height:8px;border-radius:50%;background:${g.dot}`} />
-                    <span style={s`font-size:13px;color:var(--ink-2);font-weight:500`}>{g.label}</span>
-                    <span className="num" style={s`font-size:13px;font-weight:600;color:${g.valFg}`}>{g.val}</span>
-                  </div>
-                ))}
+        {/* goal + factor + guardrails (selectable block) */}
+        <div
+          onClick={() => app.onSelectBlock("goal")}
+          style={s`background:var(--surface);border:1px solid ${goalSelBd};border-radius:14px;padding:18px 20px;cursor:pointer;box-shadow:${goalSelShadow};transition:border-color .15s`}
+        >
+          <div style={s`display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap`}>
+            <div>
+              <div style={s`font-size:11px;letter-spacing:.14em;color:var(--ink-2);text-transform:uppercase;margin-bottom:6px`}>
+                Recurring revenue
               </div>
-
-              {/* promoted attachment (your-view only) */}
-              {app.promoted.goal && (
-                <div style={s`margin-top:13px;border-top:1px dashed var(--border);padding-top:11px;animation:flash 1.2s ease both`}>
-                  <div style={s`display:flex;align-items:center;gap:7px;margin-bottom:4px`}>
-                    <span style={s`font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);background:var(--accent-bg);border:1px solid var(--accent-bd);border-radius:6px;padding:2px 7px`}>
-                      kept · your view
-                    </span>
-                  </div>
-                  <div style={s`font-size:13px;color:var(--ink-2)`}>{app.promoted.goal}</div>
-                </div>
-              )}
-            </div>
-
-            {/* What's moving · the ARR build */}
-            <div style={s`background:var(--sunk);border:1px solid var(--border);border-radius:14px;padding:16px 18px`}>
-              <div style={s`display:flex;align-items:center;gap:9px;margin-bottom:13px`}>
-                <span style={s`font-weight:700;font-size:14px;letter-spacing:-.01em`}>What&apos;s moving</span>
+              <div style={s`display:flex;align-items:baseline;gap:14px`}>
+                <span className="num" style={s`font-size:30px;font-weight:600;letter-spacing:-.02em`}>$4.98M</span>
+                <span style={s`font-size:14px;color:var(--ink-2)`}>
+                  → ARR <span style={s`color:var(--ink);font-weight:600`}>$59.8M</span>
+                </span>
               </div>
-              {steady ? (
-                <div style={s`display:flex;align-items:center;gap:10px;background:var(--surface);border:1px dashed var(--border-3);border-radius:10px;padding:14px 15px;color:var(--ink-2);font-size:13px`}>
-                  <span style={s`width:8px;height:8px;border-radius:50%;background:var(--ink-3);flex-shrink:0`} />
-                  No material movement this period — every driver within its normal range.
-                </div>
-              ) : (
-              <div style={s`display:grid;grid-template-columns:repeat(${IS_COPILOT ? 2 : 4},1fr);gap:10px`}>
-                {movements.map((m) => (
-                  <div key={m.k} style={s`background:var(--surface);border:1px solid var(--border-2);border-radius:10px;padding:11px 13px`}>
-                    <div style={s`display:flex;align-items:center;gap:6px;margin-bottom:6px`}>
-                      <span style={s`width:6px;height:6px;border-radius:2px;background:${m.tick}`} />
-                      <span style={s`font-size:13px;color:var(--ink-2);font-weight:600`}>{m.k}</span>
-                    </div>
-                    <div className="num" style={s`font-size:19px;font-weight:600;color:${m.fg};margin-bottom:5px`}>{m.val}</div>
-                    <div style={s`font-size:13px;color:var(--ink-2)`}>‹{m.src}›</div>
-                  </div>
-                ))}
-              </div>
-              )}
+              <div style={s`font-size:13px;color:var(--ink-2);margin-top:8px`}>≈ 121K active paid seats × $41 ARPU</div>
             </div>
           </div>
 
-          {/* ACT REGISTER column (worklist) */}
-          <div style={s`display:flex;flex-direction:column;gap:0;background:var(--surface);border:1px solid var(--border);border-top:2px solid var(--neg-dot);border-radius:14px;overflow:visible;align-self:start`}>
-            <div style={s`padding:15px 17px 12px;border-bottom:1px solid var(--border-2)`}>
-              <div style={s`display:flex;align-items:center;gap:8px`}>
-                <span style={s`font-weight:800;font-size:14px;letter-spacing:-.02em`}>Needs you today</span>
-                {hasWork && (
-                  <span className="num" style={s`font-size:13px;color:var(--surface);background:var(--neg-dot);border-radius:20px;padding:1px 8px;font-weight:600`}>
-                    {openCount}
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {worklistEmpty && (
-              <div style={s`padding:24px 17px;text-align:center`}>
-                <div style={s`width:34px;height:34px;border-radius:50%;background:var(--pos-bg);border:1px solid var(--pos-bd);display:flex;align-items:center;justify-content:center;margin:0 auto 10px;color:var(--pos);font-size:16px`}>
-                  ✓
-                </div>
-                <div style={s`font-size:13px;font-weight:700;color:var(--ink);margin-bottom:3px`}>
-                  Nothing needs you today
-                </div>
-                <div style={s`font-size:13px;color:var(--ink-2);line-height:1.45`}>You&apos;re all caught up.</div>
-              </div>
-            )}
-
-            {worklist.map((w) => (
+          <div style={s`display:flex;gap:8px;flex-wrap:wrap;margin-top:15px`}>
+            {guardrails.map((g) => (
               <div
-                key={w.id}
-                style={s`position:relative;padding:13px 16px;border-bottom:1px solid var(--fill);background:${w.rowBg};opacity:${w.rowOpacity};animation:${w.rowAnim}`}
+                key={g.id}
+                style={s`display:flex;align-items:center;gap:8px;background:${g.bg};border:1px solid ${g.bd};border-radius:9px;padding:7px 11px`}
               >
-                <div style={s`display:flex;align-items:flex-start;gap:10px`}>
-                  <span style={s`width:9px;height:9px;border-radius:50%;background:${w.dot};margin-top:5px;flex-shrink:0`} />
-                  <div style={s`flex:1;min-width:0`}>
-                    <div style={s`display:flex;align-items:center;gap:8px`}>
-                      <span style={s`font-weight:700;font-size:14px;letter-spacing:-.01em`}>{w.name}</span>
-                      <span style={s`font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:${w.sevFg};background:${w.sevBg};border-radius:5px;padding:1px 6px`}>
-                        {w.sevLabel}
-                      </span>
-                    </div>
-                    <div style={s`font-size:13px;color:var(--ink-2);margin-top:3px;line-height:1.45`}>{w.why}</div>
-
-                    {w.resolved && (
-                      <div style={s`font-size:13px;color:${w.done ? "var(--pos)" : "var(--ink-2)"};margin-top:7px`}>
-                        {w.done ? "✓" : "·"} {w.doneLabel}
-                      </div>
-                    )}
-
-                    {w.actionable && (
-                      <div style={s`display:flex;align-items:center;gap:8px;margin-top:10px`}>
-                        {/* one primary verb */}
-                        <button
-                          onClick={() => app.onRowAct(w.id)}
-                          style={s`background:var(--ink);color:var(--surface);border:none;border-radius:8px;padding:7px 13px;font-weight:600;font-size:13px;cursor:pointer`}
-                        >
-                          {w.verb}
-                        </button>
-                        {/* defer/dismiss overflow */}
-                        <div style={s`position:relative`}>
-                          <button
-                            onClick={() => app.onToggleMenu(w.id)}
-                            style={s`background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:7px 10px;color:var(--ink-2);font-size:14px;line-height:1;cursor:pointer`}
-                          >
-                            ⋯
-                          </button>
-                          {w.menuOpen && (
-                            <div style={s`position:absolute;top:36px;left:0;z-index:20;background:var(--surface);border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow-lg);padding:5px;min-width:150px;animation:panelIn .16s ease both`}>
-                              {DEFER.map((d) => (
-                                <button
-                                  key={d.kind}
-                                  className="hov-row"
-                                  onClick={() => app.onRowDefer(w.id, d.kind)}
-                                  style={s`display:block;width:100%;text-align:left;background:none;border:none;border-radius:7px;padding:8px 10px;font-size:13px;color:var(--ink);cursor:pointer`}
-                                >
-                                  {d.label}
-                                </button>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </div>
+                <span style={s`width:8px;height:8px;border-radius:50%;background:${g.dot}`} />
+                <span style={s`font-size:13px;color:var(--ink-2);font-weight:500`}>{g.label}</span>
+                <span className="num" style={s`font-size:13px;font-weight:600;color:${g.valFg}`}>{g.val}</span>
               </div>
             ))}
           </div>
+
+          {/* promoted attachment (your-view only) */}
+          {app.promoted.goal && (
+            <div style={s`margin-top:13px;border-top:1px dashed var(--border);padding-top:11px;animation:flash 1.2s ease both`}>
+              <div style={s`display:flex;align-items:center;gap:7px;margin-bottom:4px`}>
+                <span style={s`font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);background:var(--accent-bg);border:1px solid var(--accent-bd);border-radius:6px;padding:2px 7px`}>
+                  kept · your view
+                </span>
+              </div>
+              <div style={s`font-size:13px;color:var(--ink-2)`}>{app.promoted.goal}</div>
+            </div>
+          )}
         </div>
-      )}
+
+        {/* What's moving — the bridge, then who moved it */}
+        <div style={s`background:var(--sunk);border:1px solid var(--border);border-radius:14px;padding:16px 18px`}>
+          <div style={s`display:flex;align-items:center;gap:9px;margin-bottom:13px`}>
+            <span style={s`font-weight:700;font-size:14px;letter-spacing:-.01em`}>What&apos;s moving</span>
+          </div>
+          {steady ? (
+            <div style={s`display:flex;align-items:center;gap:10px;background:var(--surface);border:1px dashed var(--border-3);border-radius:10px;padding:14px 15px;color:var(--ink-2);font-size:13px`}>
+              <span style={s`width:8px;height:8px;border-radius:50%;background:var(--ink-3);flex-shrink:0`} />
+              No material movement this period — every driver within its normal range.
+            </div>
+          ) : (
+            <>
+              <MovementBridge bridge={bridge} />
+
+              <div style={s`display:flex;gap:14px;flex-wrap:wrap;font-size:11px;color:var(--ink-2);margin-top:8px`}>
+                {SEGMENT_LEGEND.map((l) => (
+                  <span key={l.label} style={s`display:flex;align-items:center;gap:5px`}>
+                    <span style={s`width:9px;height:9px;border-radius:2px;background:${l.fill}`} />
+                    {l.label}
+                  </span>
+                ))}
+                <span>· share of book: SMB 40%</span>
+              </div>
+
+              {/* who moved it — each mover's segment composition, so an
+                  over-indexed segment is visible without opening a Focus */}
+              <div style={s`display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-top:12px;padding-top:12px;border-top:1px solid var(--border-2)`}>
+                {segComp.map((c) => (
+                  <div key={c.k}>
+                    <div style={s`display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:5px`}>
+                      <span style={s`font-size:13px;font-weight:600;color:var(--ink-2)`}>{c.k}</span>
+                      <span style={s`font-size:11px;color:var(--ink-2);background:var(--fill);border:1px solid var(--border);border-radius:6px;padding:1px 6px`}>
+                        {c.lead}
+                      </span>
+                    </div>
+                    <div style={s`display:flex;height:8px;border-radius:3px;overflow:hidden;border:1px solid var(--border-2)`}>
+                      {c.parts.map((p, i) => (
+                        <span key={i} style={s`width:${p.w};background:${p.fill}`} />
+                      ))}
+                    </div>
+                    <div className="num" style={s`font-size:11px;color:var(--ink-2);margin-top:5px`}>{c.sub}</div>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* ACT REGISTER column (worklist) */}
+      <div style={s`display:flex;flex-direction:column;gap:0;background:var(--surface);border:1px solid var(--border);border-top:2px solid var(--neg-dot);border-radius:14px;overflow:visible;align-self:start`}>
+        <div style={s`padding:15px 17px 12px;border-bottom:1px solid var(--border-2)`}>
+          <div style={s`display:flex;align-items:center;gap:8px`}>
+            <span style={s`font-weight:800;font-size:14px;letter-spacing:-.02em`}>Needs you today</span>
+            {hasWork && (
+              <span className="num" style={s`font-size:13px;color:var(--surface);background:var(--neg-dot);border-radius:20px;padding:1px 8px;font-weight:600`}>
+                {openCount}
+              </span>
+            )}
+          </div>
+        </div>
+
+        {worklistEmpty && (
+          <div style={s`padding:24px 17px;text-align:center`}>
+            <div style={s`width:34px;height:34px;border-radius:50%;background:var(--pos-bg);border:1px solid var(--pos-bd);display:flex;align-items:center;justify-content:center;margin:0 auto 10px;color:var(--pos);font-size:16px`}>
+              ✓
+            </div>
+            <div style={s`font-size:13px;font-weight:700;color:var(--ink);margin-bottom:3px`}>
+              Nothing needs you today
+            </div>
+            <div style={s`font-size:13px;color:var(--ink-2);line-height:1.45`}>You&apos;re all caught up.</div>
+          </div>
+        )}
+
+        {worklist.map((w) => (
+          <div
+            key={w.id}
+            style={s`position:relative;padding:13px 16px;border-bottom:1px solid var(--fill);background:${w.rowBg};opacity:${w.rowOpacity};animation:${w.rowAnim}`}
+          >
+            <div style={s`display:flex;align-items:flex-start;gap:10px`}>
+              <span style={s`width:9px;height:9px;border-radius:50%;background:${w.dot};margin-top:5px;flex-shrink:0`} />
+              <div style={s`flex:1;min-width:0`}>
+                <div style={s`display:flex;align-items:center;gap:8px`}>
+                  <span style={s`font-weight:700;font-size:14px;letter-spacing:-.01em`}>{w.name}</span>
+                  <span style={s`font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:${w.sevFg};background:${w.sevBg};border-radius:5px;padding:1px 6px`}>
+                    {w.sevLabel}
+                  </span>
+                </div>
+                <div style={s`font-size:13px;color:var(--ink-2);margin-top:3px;line-height:1.45`}>{w.why}</div>
+
+                {w.resolved && (
+                  <div style={s`font-size:13px;color:${w.done ? "var(--pos)" : "var(--ink-2)"};margin-top:7px`}>
+                    {w.done ? "✓" : "·"} {w.doneLabel}
+                  </div>
+                )}
+
+                {w.actionable && (
+                  <div style={s`display:flex;align-items:center;gap:8px;margin-top:10px`}>
+                    {/* one primary verb */}
+                    <button
+                      onClick={() => app.onRowAct(w.id)}
+                      style={s`background:var(--ink);color:var(--surface);border:none;border-radius:8px;padding:7px 13px;font-weight:600;font-size:13px;cursor:pointer`}
+                    >
+                      {w.verb}
+                    </button>
+                    <div style={s`position:relative`}>
+                      {/* defer/dismiss overflow */}
+                      <button
+                        onClick={() => app.onToggleMenu(w.id)}
+                        style={s`background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:7px 10px;color:var(--ink-2);font-size:14px;line-height:1;cursor:pointer`}
+                      >
+                        ⋯
+                      </button>
+                      {w.menuOpen && (
+                        <div style={s`position:absolute;top:36px;left:0;z-index:20;background:var(--surface);border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow-lg);padding:5px;min-width:150px;animation:panelIn .16s ease both`}>
+                          {DEFER.map((d) => (
+                            <button
+                              key={d.kind}
+                              className="hov-row"
+                              onClick={() => app.onRowDefer(w.id, d.kind)}
+                              style={s`display:block;width:100%;text-align:left;background:none;border:none;border-radius:7px;padding:8px 10px;font-size:13px;color:var(--ink);cursor:pointer`}
+                            >
+                              {d.label}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ *
+ * Activation — a rate against target, the funnel by motion, who is stuck
+ * ------------------------------------------------------------------ */
+
+function ActivationSurface() {
+  const guardrails = deriveActGuardrails();
+  const funnel = deriveActFunnel();
+  const worklist = deriveActWorklist();
+
+  return (
+    <div style={s`display:flex;flex-direction:column;gap:14px;max-width:920px`}>
+      <div style={s`display:flex;align-items:baseline;gap:10px`}>
+        <span style={s`font-weight:800;font-size:19px;letter-spacing:-.02em`}>Now</span>
+        <span style={s`font-size:13px;color:var(--ink-2)`}>this week</span>
+      </div>
+
+      {/* where it stands: the rate against its target */}
+      <div style={s`background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:18px 20px;box-shadow:var(--shadow-sm)`}>
+        <div style={s`font-size:11px;letter-spacing:.14em;color:var(--ink-2);text-transform:uppercase;margin-bottom:6px`}>
+          Activation rate
+        </div>
+        <div style={s`display:flex;align-items:baseline;gap:14px`}>
+          <span className="num" style={s`font-size:30px;font-weight:600;letter-spacing:-.02em`}>23.8%</span>
+          <span style={s`font-size:14px;color:var(--ink-2)`}>
+            target <span style={s`color:var(--ink);font-weight:600`}>26%</span>
+          </span>
+        </div>
+
+        <div style={s`display:flex;gap:8px;flex-wrap:wrap;margin-top:15px`}>
+          {guardrails.map((g) => (
+            <div
+              key={g.label}
+              style={s`display:flex;align-items:center;gap:8px;background:${g.bg};border:1px solid ${g.bd};border-radius:9px;padding:7px 11px`}
+            >
+              <span style={s`width:8px;height:8px;border-radius:50%;background:${g.dot}`} />
+              <span style={s`font-size:13px;color:var(--ink-2);font-weight:500`}>{g.label}</span>
+              <span className="num" style={s`font-size:13px;font-weight:600;color:${g.valFg}`}>{g.val}</span>
+            </div>
+          ))}
+        </div>
+
+        <div style={s`display:flex;gap:10px;align-items:flex-start;background:var(--caution-bg);border:1px solid var(--caution-bd);border-radius:10px;padding:10px 12px;margin-top:14px`}>
+          <span style={s`font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--caution);white-space:nowrap;padding-top:3px`}>
+            watch
+          </span>
+          <span style={s`font-size:13px;font-weight:600;color:var(--ink);line-height:1.4`}>
+            The Connect Data leak is self-serve, not product-wide — sales-led clears the same stage.
+          </span>
+        </div>
+      </div>
+
+      {/* what moved: the funnel, by motion */}
+      <div style={s`background:var(--sunk);border:1px solid var(--border);border-radius:14px;padding:16px 18px`}>
+        <div style={s`font-weight:700;font-size:14px;letter-spacing:-.01em;margin-bottom:13px`}>
+          The funnel · by motion
+        </div>
+        <FunnelTracks tracks={funnel} />
+      </div>
+
+      {/* act: who is stuck, and where */}
+      <div style={s`background:var(--surface);border:1px solid var(--border);border-top:2px solid var(--neg-dot);border-radius:14px;overflow:hidden`}>
+        <div style={s`padding:15px 17px 12px;border-bottom:1px solid var(--border-2)`}>
+          <span style={s`font-weight:800;font-size:14px;letter-spacing:-.02em`}>Stuck accounts</span>
+          <span style={s`font-size:13px;color:var(--ink-2)`}> · self-serve, Connect Data</span>
+        </div>
+        {worklist.map((w) => (
+          <div
+            key={w.id}
+            style={s`display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px 16px;border-bottom:1px solid var(--fill)`}
+          >
+            <div style={s`display:flex;align-items:flex-start;gap:10px;min-width:0`}>
+              <span style={s`width:9px;height:9px;border-radius:50%;background:${w.dot};margin-top:5px;flex-shrink:0`} />
+              <div style={s`min-width:0`}>
+                <div style={s`font-weight:700;font-size:14px;letter-spacing:-.01em`}>{w.name}</div>
+                <div style={s`font-size:13px;color:var(--ink-2);margin-top:3px`}>{w.why}</div>
+              </div>
+            </div>
+            <button style={s`flex-shrink:0;background:var(--ink);color:var(--surface);border:none;border-radius:8px;padding:7px 13px;font-weight:600;font-size:13px;cursor:pointer`}>
+              {w.verb}
+            </button>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

@@ -10,16 +10,19 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
-import { DEEPEN, RESOLVE, SKILL_MAP } from "./data";
+import { ADDABLE_BEATS, DEEPEN, SKILL_MAP, planBeatsFor, resolveBeatsFor } from "./data";
+import { deriveWorkflowChrome, isWorkflow } from "./derive";
 import type {
   BuiltThread,
   Plan,
+  PlanBeat,
   PlanScope,
   RowState,
   ThreadKind,
   View,
+  Workflow,
 } from "./types";
 
 /* ------------------------------------------------------------------ *
@@ -44,11 +47,28 @@ function pathToView(pathname: string | null): View {
   return "atlas";
 }
 
+/**
+ * Which workflow a screen is reading rides along on the URL as `?w=`, for the
+ * same reason `view` became a route: a surface for Activation and a surface for
+ * Revenue are two different places, and both should survive a refresh, a
+ * back button and a pasted link. Revenue is the default, so its URLs stay clean.
+ */
+const WF_PARAM = "w";
+
+function href(view: View, wf: Workflow): string {
+  const path = VIEW_PATH[view];
+  return wf === "revenue" ? path : `${path}?${WF_PARAM}=${wf}`;
+}
+
 /* ------------------------------------------------------------------ *
  * state
  * ------------------------------------------------------------------ */
 
 interface AppState {
+  /** The plan being composed, and its beats — the beats are edited, so they
+      live beside the plan rather than being re-derived from the recipe. */
+  planBeats: PlanBeat[];
+  beatPicker: boolean;
   firstRunAtlas: boolean;
   surfaceGuide: boolean;
   modelView: boolean;
@@ -74,12 +94,15 @@ interface AppState {
   planSettled: boolean;
   threadReveal: number;
   accountMenu: boolean;
+
   /* Demo toggles for the two resting states, driven from the annotation strip. */
   demoEmpty: boolean;
   demoSteady: boolean;
 }
 
 const INITIAL: AppState = {
+  planBeats: [],
+  beatPicker: false,
   firstRunAtlas: false,
   surfaceGuide: false,
   modelView: false,
@@ -126,18 +149,16 @@ type Patch = Partial<AppState> | ((s: AppState) => Partial<AppState>);
 
 interface Store extends AppState {
   view: View;
+  workflow: Workflow;
 
-  // chrome
   stop: (e: { stopPropagation: () => void }) => void;
   onToggleAccount: (e?: { stopPropagation: () => void }) => void;
 
-  // atlas
   onOpenNode: (id: string) => void;
   onGotoAtlas: () => void;
   onToggleLevelMenu: () => void;
   onPickLevel: (level: string) => void;
 
-  // surface
   toggleModel: () => void;
   onDismissGuide: () => void;
   onSelectBlock: (block: string) => void;
@@ -148,14 +169,21 @@ interface Store extends AppState {
   onToggleMenu: (id: string) => void;
   onRowDefer: (id: string, kind: string) => void;
 
-  // threads + plan
   openPlan: (kind: ThreadKind, type: string, label: string) => void;
   onInvokeSkill: (skill: string) => void;
   onCommand: () => void;
   onToggleNewPicker: () => void;
   onPickType: (kind: string, label: string) => void;
   onToggleViews: () => void;
-  onRunView: (kind: string) => void;
+  onRunView: (kind: string, wf: Workflow) => void;
+
+  // plan beats (the plan is the build order, so it is reorderable)
+  onBeatUp: (i: number) => void;
+  onBeatDown: (i: number) => void;
+  onBeatRemove: (i: number) => void;
+  onToggleBeatPicker: (e?: { stopPropagation: () => void }) => void;
+  onAddBeat: (q: string) => void;
+
   onDismissToast: () => void;
   onToggleScopeMenu: (chip: string) => void;
   onSetScope: (k: string, v: string) => void;
@@ -173,6 +201,7 @@ interface Store extends AppState {
   demoSelected: () => void;
   demoPromoted: () => void;
   demoAct: () => void;
+
   /* Handlers are prefixed because `demoEmpty`/`demoSteady` are state fields. */
   onDemoEmpty: () => void;
   onDemoSteady: () => void;
@@ -197,7 +226,10 @@ function prefersReducedMotion(): boolean {
 export function AppProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const view = pathToView(pathname);
+  const wfParam = searchParams.get(WF_PARAM);
+  const workflow: Workflow = isWorkflow(wfParam) ? wfParam : "revenue";
 
   const [state, setStateRaw] = useState<AppState>(INITIAL);
 
@@ -210,9 +242,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setStateRaw((s) => ({ ...s, ...(typeof patch === "function" ? patch(s) : patch) }));
   }, []);
 
-  /* A freshly registered account lands on /atlas?welcome=1, which is what turns
-     on the first-run teaching header and, in turn, the surface guide. */
   useEffect(() => {
+    /* A freshly registered account lands on /atlas?welcome=1, which is what turns
+       on the first-run teaching header and, in turn, the surface guide. */
     const welcome = new URLSearchParams(window.location.search).get("welcome");
     if (welcome === "1") setStateRaw((s) => ({ ...s, firstRunAtlas: true }));
   }, []);
@@ -227,16 +259,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  const go = useCallback((v: View) => router.push(VIEW_PATH[v]), [router]);
-
+  /** Navigate, carrying the workflow. Defaults to wherever we already are. */
+  const go = useCallback(
+    (v: View, wf: Workflow = workflow) => router.push(href(v, wf)),
+    [router, workflow],
+  );
 
   /* ---- timed sequences ---- */
 
   const startResolve = useCallback(
-    (kind: ThreadKind) => {
+    (kind: ThreadKind, wf: Workflow) => {
       if (settleT.current) clearTimeout(settleT.current);
       if (resIv.current) clearInterval(resIv.current);
-      const beats = RESOLVE[kind] || [];
+      const beats = resolveBeatsFor(kind, wf);
       if (prefersReducedMotion()) {
         setState({ resolveIdx: beats.length, planSettled: true });
         return;
@@ -284,11 +319,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if ((view === "review" || view === "focus") && state.threadReveal === 0) {
       startReveal();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, state.threadReveal]);
 
   const openPlan = useCallback(
     (kind: ThreadKind, type: string, label: string) => {
+      /* A Focus is always a slice of the book, so it stays in Revenue; every
+         other thread type is a thread about wherever you are standing. */
+      const wf: Workflow = kind === "focus" ? "revenue" : workflow;
+      const chrome = deriveWorkflowChrome(wf);
       const scope: PlanScope =
         kind === "focus"
           ? {
@@ -297,12 +335,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
               slice: "segment = SMB",
               forWhom: "you",
             }
-          : { workspace: "Revenue engine", period: "this month vs last", forWhom: "you" };
+          : { workspace: chrome.name, period: chrome.period, forWhom: "you" };
       setState({
-        plan: { kind, type, label },
+        plan: { kind, type, label, wf },
+        planBeats: planBeatsFor(kind, wf),
+        beatPicker: false,
         planScope: scope,
         dedupDismissed: false,
-        modelCollapsed: false,
+
+        /* Collapsed on open: the beats are the point, the model is the receipt. */
+        modelCollapsed: true,
         scopeMenu: null,
         newPickerOpen: false,
         planTitleOverride: null,
@@ -310,22 +352,32 @@ export function AppProvider({ children }: { children: ReactNode }) {
         resolveIdx: 0,
         planSettled: false,
       });
-      startResolve(kind);
+      startResolve(kind, wf);
     },
-    [setState, startResolve],
+    [setState, startResolve, workflow],
   );
 
   const store = useMemo<Store>(() => {
-    const runView = (kind: string) => {
+    const runView = (kind: string, wf: Workflow) => {
       const k: View = kind === "focus" ? "focus" : "review";
       setState({ plan: null, newPickerOpen: false, threadReveal: 0 });
-      go(k);
+      go(k, wf);
       startReveal();
     };
+
+    /** Reorder or drop a beat, keeping the list in bounds. */
+    const moveBeat = (i: number, to: number) =>
+      setState((s) => {
+        if (to < 0 || to >= s.planBeats.length) return {};
+        const b = s.planBeats.slice();
+        [b[i], b[to]] = [b[to], b[i]];
+        return { planBeats: b };
+      });
 
     return {
       ...state,
       view,
+      workflow,
 
       stop: (e) => e.stopPropagation(),
       onToggleAccount: (e) => {
@@ -334,10 +386,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
 
       onOpenNode: (id) => {
-        if (id !== "revenue") return;
+        /* Only the two written-up workflows open; the rest of the map is
+           drawn and named but not walkable yet. */
+        if (!isWorkflow(id)) return;
         const guide = state.firstRunAtlas;
-        setState({ modelView: false, firstRunAtlas: false, surfaceGuide: guide });
-        go("surface");
+        setState({
+          modelView: false,
+          firstRunAtlas: false,
+          surfaceGuide: guide,
+          selectedBlock: null,
+          plan: null,
+        });
+        go("surface", id);
       },
       onGotoAtlas: () => {
         setState({ modelView: false, selectedBlock: null, plan: null });
@@ -397,6 +457,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
       onToggleViews: () => setState((s) => ({ viewsOpen: !s.viewsOpen })),
       onRunView: runView,
+
+      onBeatUp: (i) => moveBeat(i, i - 1),
+      onBeatDown: (i) => moveBeat(i, i + 1),
+      onBeatRemove: (i) =>
+        setState((s) => {
+          const b = s.planBeats.slice();
+          b.splice(i, 1);
+          return { planBeats: b };
+        }),
+      onToggleBeatPicker: (e) => {
+        if (e) e.stopPropagation();
+        setState((s) => ({ beatPicker: !s.beatPicker }));
+      },
+      onAddBeat: (q) =>
+        setState((s) => {
+          const pick = (ADDABLE_BEATS[s.plan?.wf ?? "revenue"] ?? []).find((p) => p.q === q);
+          if (!pick) return { beatPicker: false };
+          return { planBeats: [...s.planBeats, { ...pick }], beatPicker: false };
+        }),
+
       onDismissToast: () => setState({ toast: null }),
       onToggleScopeMenu: (chip) =>
         setState((s) => ({ scopeMenu: s.scopeMenu === chip ? null : chip })),
@@ -407,47 +487,64 @@ export function AppProvider({ children }: { children: ReactNode }) {
           planTitleOverride: null,
         })),
       onToggleModelCollapse: () => setState((s) => ({ modelCollapsed: !s.modelCollapsed })),
+
+      /* "Open it" — the existing thread, rather than a near-duplicate of it. */
       onDedupOpen: () => {
         setState({ plan: null, selectedBlock: null, threadReveal: 0 });
-        go("review");
+        go("review", "revenue");
         startReveal();
       },
+
+      /* "Build a new one" — dismisses the banner and leaves the plan standing. */
       onDedupBuildNew: () => setState({ dedupDismissed: true }),
-      onCancelPlan: () => setState({ plan: null, scopeMenu: null }),
+      onCancelPlan: () => setState({ plan: null, scopeMenu: null, beatPicker: false }),
       onRunPlan: () => {
         const p = state.plan;
         if (!p) return;
-        const sc = state.planScope;
-        const periodWord = (sc?.period || "this month vs last").split(" vs")[0];
+        const chrome = deriveWorkflowChrome(p.wf);
         const title =
-          p.kind === "focus" ? `${p.label} — SMB` : `${p.label} — ${periodWord}`;
-        const item: BuiltThread = { title, meta: "just built", kind: p.kind, built: true };
+          p.kind === "focus"
+            ? `${p.label} — SMB`
+            : `${chrome.shortName} · ${p.label} — ${chrome.periodNoun}`;
+        const item: BuiltThread = {
+          title,
+          meta: "just built",
+          kind: p.kind,
+          wf: p.wf,
+          built: true,
+        };
         setState((s) => ({
           plan: null,
           selectedBlock: null,
           scopeMenu: null,
+          beatPicker: false,
           threadReveal: 0,
           surfaceGuide: false,
           builtThreads: [item, ...s.builtThreads],
           toast: `“${title}” added to Your threads`,
         }));
-        go(p.kind === "review" ? "review" : "focus");
+        go(p.kind === "review" ? "review" : "focus", p.wf);
         startReveal();
         if (toastT.current) clearTimeout(toastT.current);
         toastT.current = setTimeout(() => setState({ toast: null }), 3200);
       },
       onOpenReview: () => openPlan("review", "Review", "Review"),
+
+      /* A Focus is always pulled out of the Revenue book, whichever review
+         it was reached from. */
       onOpenFocus: () => {
         setState({ focusReturn: "review", threadReveal: 0 });
-        go("focus");
+        go("focus", "revenue");
         startReveal();
       },
       onBackToLive: () => go("surface"),
       onBackToReview: () => go(state.focusReturn === "surface" ? "surface" : "review"),
 
+      /* The demo jumps name Revenue's blocks and rows, so they land there
+         rather than pointing at a block the current workflow hasn't got. */
       demoSelected: () => {
         setState({ selectedBlock: "goal", deepAnswer: null });
-        go("surface");
+        go("surface", "revenue");
       },
       demoPromoted: () => {
         const a = DEEPEN.goal?.answers["Why is NRR below 100%?"] ?? "";
@@ -456,22 +553,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
           deepAnswer: a,
           promoted: { ...s.promoted, goal: a },
         }));
-        go("surface");
+        go("surface", "revenue");
       },
       demoAct: () => {
         setState((s) => ({ selectedBlock: null, rows: { ...s.rows, northwind: "done" } }));
-        go("surface");
+        go("surface", "revenue");
       },
       onDemoEmpty: () => {
         setState((s) => ({ demoEmpty: !s.demoEmpty, viewsOpen: true }));
-        go("surface");
+        go("surface", "revenue");
       },
       onDemoSteady: () => {
         setState((s) => ({ demoSteady: !s.demoSteady, selectedBlock: null }));
-        go("surface");
+        go("surface", "revenue");
       },
     };
-  }, [state, view, setState, go, openPlan, startReveal]);
+  }, [state, view, workflow, setState, go, openPlan, startReveal]);
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
 }

@@ -198,6 +198,134 @@
       }
     ]
   },
+  "planBeats": {
+    "review:revenue": [
+      {
+        "q": "Where did we land this month?",
+        "reads": "MRR & Net-New vs prior",
+        "builds": "goal delta headline",
+        "atom": "delta headline"
+      },
+      {
+        "q": "What moved — and where?",
+        "reads": "movements as deltas × segment",
+        "builds": "movement deltas, worst hoisted, contributors",
+        "atom": "movement bridge"
+      },
+      {
+        "q": "How much did we keep?",
+        "reads": "NRR · GRR vs prior",
+        "builds": "retention gauges",
+        "atom": "guardrail deltas"
+      },
+      {
+        "q": "What’s different from last month?",
+        "reads": "net change · broad vs concentrated",
+        "builds": "reconciliation + read",
+        "atom": "reconciliation line"
+      },
+      {
+        "q": "Booked, not yet realised",
+        "reads": "backlog vs prior",
+        "builds": "footnote",
+        "atom": "footnote"
+      }
+    ],
+    "review:activation": [
+      {
+        "q": "Where did activation land this week?",
+        "reads": "rate vs prior",
+        "builds": "rate delta headline",
+        "atom": "delta headline"
+      },
+      {
+        "q": "Which step moved — on which track?",
+        "reads": "step conversions as deltas × motion",
+        "builds": "funnel Δ, worst-moved hoisted, both tracks",
+        "atom": "funnel delta"
+      },
+      {
+        "q": "Did onboarding quality hold?",
+        "reads": "Time-to-Value · cohort variance vs prior",
+        "builds": "quality gauges",
+        "atom": "guardrail deltas"
+      },
+      {
+        "q": "What’s different from last week?",
+        "reads": "which step & track drove it",
+        "builds": "reconciliation + read",
+        "atom": "reconciliation line"
+      }
+    ],
+    "focus:revenue": [
+      {
+        "q": "Where does SMB stand in the book?",
+        "reads": "recurring revenue · segment = SMB",
+        "builds": "share-of-book headline",
+        "atom": "share bar"
+      },
+      {
+        "q": "What is SMB’s share of each mover?",
+        "reads": "movements × segment",
+        "builds": "per-mover share bars",
+        "atom": "composition split"
+      },
+      {
+        "q": "How much does SMB keep?",
+        "reads": "NRR · GRR for SMB vs book",
+        "builds": "retention gauges vs book",
+        "atom": "guardrail deltas"
+      },
+      {
+        "q": "What’s different about SMB?",
+        "reads": "engine-vs-leak read",
+        "builds": "one-line reconciliation",
+        "atom": "reconciliation line"
+      }
+    ]
+  },
+  "addableBeats": {
+    "revenue": [
+      {
+        "q": "How does this compare to plan?",
+        "reads": "MRR vs plan / benchmark",
+        "builds": "status vs benchmark",
+        "atom": "benchmark"
+      },
+      {
+        "q": "What’s pacing into next month?",
+        "reads": "run-rate · pipeline coverage",
+        "builds": "pacing footnote",
+        "atom": "footnote"
+      },
+      {
+        "q": "Which accounts drove the change?",
+        "reads": "movements on Account",
+        "builds": "contributor list",
+        "atom": "contributor annotation"
+      }
+    ],
+    "activation": [
+      {
+        "q": "Which cohort is slowest to value?",
+        "reads": "Time-to-Value × cohort",
+        "builds": "cohort split",
+        "atom": "cohort variance"
+      },
+      {
+        "q": "How does this compare to target?",
+        "reads": "rate vs 26% target",
+        "builds": "status vs target",
+        "atom": "benchmark"
+      },
+      {
+        "q": "Which accounts are stuck?",
+        "reads": "accounts stuck × step",
+        "builds": "stuck-account list",
+        "atom": "act worklist"
+      }
+    ]
+  },
   "resolveBeats": {
     "review": [
       {
@@ -211,6 +339,20 @@
       {
         "t": "Assembling the review",
         "r": "builds an outside-in delta reading vs July"
+      }
+    ],
+    "review:activation": [
+      {
+        "t": "Loading Activation — the funnel",
+        "r": "reads activation rate · step conversions"
+      },
+      {
+        "t": "Splitting by motion",
+        "r": "reads self-serve · sales-led · per-step Δ"
+      },
+      {
+        "t": "Assembling the review",
+        "r": "builds the funnel this week vs last, worst-moved marked"
       }
     ],
     "focus": [
@@ -246,57 +388,69 @@
   "reviewLines": [
     {
       "n": "1",
-      "label": "Where we landed — recurring revenue",
+      "label": "Where did we land this month?",
       "kind": "landed"
     },
     {
       "n": "2",
-      "label": "Churn",
+      "label": "What moved — and where?",
       "kind": "churn"
     },
     {
       "n": "3",
-      "label": "New business",
-      "kind": "move",
-      "val": "$0.85M",
-      "prev": "was $0.72M",
-      "delta": "▲ +$0.13M",
-      "tone": "up"
-    },
-    {
-      "n": "4",
-      "label": "Expansion",
-      "kind": "move",
-      "val": "$0.42M",
-      "prev": "was $0.35M",
-      "delta": "▲ +$0.07M",
-      "tone": "up"
-    },
-    {
-      "n": "5",
-      "label": "Contraction",
-      "kind": "move",
-      "val": "$0.18M",
-      "prev": "was $0.18M",
-      "delta": "— no change",
-      "tone": "flat"
-    },
-    {
-      "n": "6",
-      "label": "What we kept",
+      "label": "How much did we keep?",
       "kind": "kept"
     },
     {
-      "n": "7",
-      "label": "What’s different — the month in one line",
+      "n": "4",
+      "label": "What’s different from last month?",
       "kind": "read"
     },
     {
-      "n": "8",
+      "n": "5",
       "label": "Booked, not yet realised",
       "kind": "footnote"
     }
   ],
+  "reviewBridge": [
+    {
+      "name": "July",
+      "kind": "full",
+      "val": 0.65,
+      "label": "+$0.65M"
+    },
+    {
+      "name": "New",
+      "kind": "pos",
+      "val": 0.13,
+      "label": "+$0.13M"
+    },
+    {
+      "name": "Expansion",
+      "kind": "pos",
+      "val": 0.07,
+      "label": "+$0.07M"
+    },
+    {
+      "name": "Contraction",
+      "kind": "flat",
+      "val": 0,
+      "label": "flat"
+    },
+    {
+      "name": "Churn",
+      "kind": "neg",
+      "val": 0.07,
+      "label": "−$0.07M"
+    },
+    {
+      "name": "August",
+      "kind": "full",
+      "val": 0.78,
+      "label": "+$0.78M"
+    }
+  ],
+  "reviewBridgeScale": 176,
   "focusLines": [
     {
       "n": "1",

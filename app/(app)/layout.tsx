@@ -6,8 +6,10 @@ import {
   DOMAIN_ERROR_VALUE,
   isAllowedEmail,
 } from "@/lib/auth/domain";
+import { DEV_AUTH_BYPASS, DEV_USER } from "@/lib/auth/devBypass";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { AppProvider } from "@/lib/store";
 
 /**
  * Everything behind sign-in shares the chrome. Middleware already gates these
@@ -15,6 +17,17 @@ import { isSupabaseConfigured } from "@/lib/supabase/env";
  * and covers the case where middleware is bypassed.
  */
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
+  /* Auth off for local development — render the app against a stub session
+     rather than a Supabase one. Middleware has already waved the request
+     through, so this is the only other layer that needs to know. */
+  if (DEV_AUTH_BYPASS) {
+    return (
+      <AppProvider>
+        <AppShell user={DEV_USER}>{children}</AppShell>
+      </AppProvider>
+    );
+  }
+
   if (!isSupabaseConfigured) redirect("/login");
 
   const supabase = await createClient();
@@ -43,5 +56,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     avatarUrl: typeof meta.avatar_url === "string" ? meta.avatar_url : null,
   };
 
-  return <AppShell user={sessionUser}>{children}</AppShell>;
+  return (
+    <AppProvider>
+      <AppShell user={sessionUser}>{children}</AppShell>
+    </AppProvider>
+  );
 }

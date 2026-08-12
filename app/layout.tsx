@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { Figtree, IBM_Plex_Mono } from "next/font/google";
 
-import { AppProvider } from "@/lib/store";
 import "./globals.css";
 
 /* The prototype embedded 17 woff2 files by hand; next/font fetches and
@@ -29,9 +28,10 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${figtree.variable} ${plexMono.variable}`}>
-      <body>
-        <AppProvider>{children}</AppProvider>
-      </body>
+      {/* The app store lives on the authed group, not here — it reads the URL
+          (including ?w=), and the auth pages neither use it nor should be
+          forced out of static rendering by it. */}
+      <body>{children}</body>
     </html>
   );
 }

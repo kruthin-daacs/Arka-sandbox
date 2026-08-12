@@ -2,6 +2,13 @@
 
 export type Severity = "nominal" | "watchful" | "critical";
 
+/**
+ * Which workflow (Atlas node) the surface and its threads are reading. The
+ * prototype held this in state; here it is `?w=` on the URL, for the same
+ * reason `view` became a route — a workflow is a place you can link to.
+ */
+export type Workflow = "revenue" | "activation";
+
 /* ---------- atlas ---------- */
 
 export interface AtlasNode {
@@ -51,6 +58,68 @@ export interface Movement {
   val: string;
   src: string;
   sign: "pos" | "neg";
+}
+
+/**
+ * One bar of a movement bridge (opening balance → movers → closing balance).
+ * `val` is the magnitude the geometry is built from; `label` is what the bar
+ * prints, so a zero-height "flat" bar can still say so.
+ */
+export interface BridgeStep {
+  name: string;
+  kind: "full" | "pos" | "neg" | "flat";
+  val: number;
+  label: string;
+}
+
+/** A mover's segment composition — share of that mover, plus which segment leads it. */
+export interface SegComposition {
+  k: string;
+  lead: string;
+  smb: number;
+  mid: number;
+  ent: number;
+}
+
+/* ---------- activation workflow ---------- */
+
+export interface ActGuardrail {
+  label: string;
+  val: string;
+  sev: Severity;
+  /** Levels that aren't good or bad, only current — rendered without a severity hue. */
+  neutral?: boolean;
+}
+
+export interface FunnelStep {
+  name: string;
+  count: string;
+  /** Bar width as a percent of the track's entry cohort. */
+  w: number;
+  worst?: boolean;
+  convAfter?: string;
+  convWorst?: boolean;
+  /** Review lens only: how many accounts the moved step cost. */
+  drop?: string;
+  delta?: string;
+  deltaKind?: "base" | "held" | "worst";
+}
+
+export interface FunnelTrack {
+  key: string;
+  lab: string;
+  meta: string;
+  /** Set when the track's headline reads as held rather than neutral. */
+  metaTone?: "held";
+  steps: FunnelStep[];
+}
+
+export interface ActWorklistItem {
+  id: string;
+  name: string;
+  why: string;
+  verb: string;
+  sev: Severity;
 }
 
 export interface WorklistItem {
@@ -121,6 +190,18 @@ export interface FocusLine {
   tag?: string;
 }
 
+/**
+ * One numbered beat of a build plan: the question it answers, what it reads,
+ * what it builds, and the atom it renders. The plan *is* the build order, which
+ * is why beats are reorderable.
+ */
+export interface PlanBeat {
+  q: string;
+  reads: string;
+  builds: string;
+  atom: string;
+}
+
 export interface PlanQuestion {
   tier: string;
   tierClass?: "do" | "out";
@@ -148,6 +229,8 @@ export interface SavedItem {
   cur?: boolean;
   updated?: boolean;
   foreign?: boolean;
+  /** Which workflow running this thread lands you in; defaults to revenue. */
+  wf?: Workflow;
 }
 
 export interface SavedGroup {
@@ -186,6 +269,8 @@ export interface Plan {
   kind: ThreadKind;
   type: string;
   label: string;
+  /** The workflow the plan was opened in — a plan outlives navigation. */
+  wf: Workflow;
 }
 
 export interface PlanScope {
@@ -199,5 +284,7 @@ export interface BuiltThread {
   title: string;
   meta: string;
   kind: ThreadKind;
+  /** The workflow this thread reads, so running it from the rail returns here. */
+  wf: Workflow;
   built: true;
 }
