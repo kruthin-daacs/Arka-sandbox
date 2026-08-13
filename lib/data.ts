@@ -34,17 +34,24 @@ import type {
   Skill,
   ThreadKind,
   ThreadTypeGroup,
+  View,
   Workflow,
   WorklistItem,
 } from "./types";
 
 /** A model-tag group, keyed the way both workflows' JSON spells it. */
-export type ModelTagGroups = Record<"metrics" | "slices" | "things", ModelTag[]>;
+export type ModelTagGroups = Record<
+  "metrics" | "slices" | "things",
+  ModelTag[]
+>;
 
 /* ---------- severity ---------- */
 
 /** Labels only — severity *colour* lives in lib/tokens.ts (SEV_STYLE). */
-export const SEV_LABEL = severityJson.severity as Record<Severity, { label: string }>;
+export const SEV_LABEL = severityJson.severity as Record<
+  Severity,
+  { label: string }
+>;
 
 /* ---------- atlas ---------- */
 
@@ -66,7 +73,10 @@ export const SEG_COMPOSITION = surfaceJson.segComposition as SegComposition[];
 export const WORKLIST = surfaceJson.worklist as WorklistItem[];
 export const MODEL_CELLS = surfaceJson.modelCells as ModelCell[];
 export const MODEL_TAGS = surfaceJson.modelTags as ModelTagGroups;
-export const DEEPEN = surfaceJson.deepen as unknown as Record<string, DeepenBlock>;
+export const DEEPEN = surfaceJson.deepen as unknown as Record<
+  string,
+  DeepenBlock
+>;
 
 /* ---------- activation workflow ---------- */
 
@@ -105,12 +115,18 @@ export const PLAN_Q = threadsJson.planQuestions as unknown as Record<
  * Activation reads a different funnel than a Review of Revenue. Lookups fall
  * back to the bare kind, then to review:revenue.
  */
-export const PLAN_BEATS = threadsJson.planBeats as unknown as Record<string, PlanBeat[]>;
+export const PLAN_BEATS = threadsJson.planBeats as unknown as Record<
+  string,
+  PlanBeat[]
+>;
 export const ADDABLE_BEATS = threadsJson.addableBeats as unknown as Record<
   Workflow,
   PlanBeat[]
 >;
-export const RESOLVE = threadsJson.resolveBeats as unknown as Record<string, ResolveBeat[]>;
+export const RESOLVE = threadsJson.resolveBeats as unknown as Record<
+  string,
+  ResolveBeat[]
+>;
 
 /** Beats for a recipe, in build order. Never empty. */
 export function planBeatsFor(kind: ThreadKind, wf: Workflow): PlanBeat[] {
@@ -123,6 +139,21 @@ export function planBeatsFor(kind: ThreadKind, wf: Workflow): PlanBeat[] {
 
 export function resolveBeatsFor(kind: ThreadKind, wf: Workflow): ResolveBeat[] {
   return RESOLVE[`${kind}:${wf}`] ?? RESOLVE[kind] ?? [];
+}
+
+/**
+ * What each screen narrates while it assembles itself, one line per step, in
+ * build order. Keyed `view:workflow` — a Review of Activation builds different
+ * things than a Review of Revenue — and the length of the list IS the number of
+ * steps that screen builds in.
+ */
+export const BUILD_BEATS = threadsJson.buildBeats as unknown as Record<
+  string,
+  string[]
+>;
+
+export function buildBeatsFor(view: View, wf: Workflow): string[] {
+  return BUILD_BEATS[`${view}:${wf}`] ?? BUILD_BEATS[`${view}:revenue`] ?? [];
 }
 
 /** The scope a plan can be re-pointed at. */

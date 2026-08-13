@@ -1,5 +1,4 @@
-import { FocusThread } from "@/components/screens/FocusThread";
-
+/** Route marker — <AppShell> paints the thread. See app/(app)/atlas/page.tsx. */
 export default function FocusThreadPage() {
-  return <FocusThread />;
+  return null;
 }

@@ -1,5 +1,4 @@
-import { ReviewThread } from "@/components/screens/ReviewThread";
-
+/** Route marker — <AppShell> paints the thread. See app/(app)/atlas/page.tsx. */
 export default function ReviewThreadPage() {
-  return <ReviewThread />;
+  return null;
 }

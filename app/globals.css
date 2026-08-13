@@ -39,6 +39,15 @@
   --accent-bd: #cbd8f7;
   --accent-wash: #f8fafe;
 
+  /* make — the create hue, carried over from the design file's magenta. Reserved
+     for the affordances that bring something new into being (＋ new, and the
+     button that commits a plan), so "start something" never reads as the same
+     gesture as "go somewhere". */
+  --make: #a03a8c;
+  --make-2: #8a3078;
+  --make-bg: #f6eaf3;
+  --make-bd: #e7c9de;
+
   /* semantic — desaturated, print-legible */
   --pos: #0b7a57;
   --pos-dot: #128a62;
@@ -202,6 +211,19 @@ button {
   }
 }
 
+/* A block landing on a screen that is being built. Slower and taller than
+   beatIn: this is a card being placed, not a line appearing. */
+@keyframes blockIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 @keyframes beatIn {
   from {
     opacity: 0;
@@ -219,13 +241,70 @@ button {
   }
 }
 
-/* Skeleton sweep for thread rows that are still building. */
+/* ==========================================================================
+   BEING BUILT — the visual grammar for a screen Arka is still assembling.
+
+   Two rules, both about not lying to the reader:
+   1. A block that isn't built yet occupies the shape it will occupy. Nothing
+      jumps when it resolves, because the ghost is the same size as the answer.
+   2. Nothing shimmers that isn't actually pending. The sweep is a claim that
+      work is happening.
+   ========================================================================== */
 @keyframes shimmer {
   0% {
     background-position: 200% 0;
   }
   100% {
     background-position: -200% 0;
+  }
+}
+
+/* A pending bar of any size. Wider bars sweep at the same rate, so a block of
+   them reads as one surface being filled in rather than N racing animations. */
+.sk {
+  border-radius: 6px;
+  background: linear-gradient(
+    90deg,
+    var(--border-2) 0%,
+    var(--sunk) 40%,
+    var(--fill) 50%,
+    var(--sunk) 60%,
+    var(--border-2) 100%
+  );
+  background-size: 220% 100%;
+  animation: shimmer 1.8s linear infinite;
+}
+
+/* The status line's own text, lit by a highlight travelling along it — the one
+   place in the product where type itself animates, reserved for the sentence
+   that says work is in flight. */
+.think {
+  background: linear-gradient(
+    90deg,
+    var(--ink-2) 0%,
+    var(--ink-2) 35%,
+    var(--ink) 50%,
+    var(--ink-2) 65%,
+    var(--ink-2) 100%
+  );
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shimmer 2.4s linear infinite;
+}
+
+/* The working mark: a soft ring that breathes rather than a spinner. A spinner
+   says "wait"; this says "being made". */
+@keyframes orbPulse {
+  0%,
+  100% {
+    transform: scale(0.82);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scale(1);
+    opacity: 1;
   }
 }
 
@@ -247,9 +326,66 @@ button {
 @keyframes guidePulse {
   0%,
   100% {
-    box-shadow: 0 0 0 0 rgba(27, 79, 216, 0.35);
+    box-shadow: 0 0 0 0 rgba(160, 58, 140, 0.35);
   }
   50% {
-    box-shadow: 0 0 0 7px rgba(27, 79, 216, 0);
+    box-shadow: 0 0 0 7px rgba(160, 58, 140, 0);
+  }
+}
+
+/* ==========================================================================
+   CRAFTING — written text arrives written, word by word, with a caret at the
+   edge of what has been said so far. Used wherever Arka is composing prose
+   rather than restating a number: the lead read on a surface, the beats of a
+   plan while it assembles, the analyst voice in a thread.
+
+   Word-level rather than character-level on purpose: a per-character
+   typewriter re-lays out the line on every frame, which reflows the whole
+   paragraph and reads as a stutter. Revealing whole words keeps the final
+   layout from the first frame.
+   ========================================================================== */
+@keyframes wordIn {
+  from {
+    opacity: 0;
+    filter: blur(3px);
+  }
+  to {
+    opacity: 1;
+    filter: none;
+  }
+}
+
+/* One iteration = one blink, and the last keyframe is "gone" — so the caret
+   holds itself invisible once the line has finished writing. */
+@keyframes caretBlink {
+  0%,
+  45% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Pending is still shown as pending — it just holds still. */
+  .sk,
+  .think {
+    animation: none !important;
+  }
+  .think {
+    color: var(--ink-2);
+    -webkit-text-fill-color: var(--ink-2);
+  }
+
+  /* The words are already in place; only the arrival is dropped. */
+  .crafted * {
+    animation: none !important;
+    opacity: 1 !important;
+    filter: none !important;
+  }
+  .crafted-caret {
+    display: none !important;
   }
 }

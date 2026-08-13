@@ -18,7 +18,6 @@ import {
   CHURN_ACCOUNTS,
   DEEPEN,
   FOCUS_LINES,
-  FORWHOM,
   GUARDRAILS,
   LEVELS,
   MODEL_CELLS,
@@ -31,6 +30,7 @@ import {
   SEV_LABEL,
   THREAD_TYPES,
   WORKLIST,
+  buildBeatsFor,
   modelTagsFor,
   resolveBeatsFor,
 } from "./data";
@@ -43,6 +43,7 @@ import type {
   PlanBeat,
   PlanScope,
   RowState,
+  SavedGroup,
   Severity,
   View,
   Workflow,
@@ -123,10 +124,60 @@ export function deriveWorkflowChrome(wf: Workflow) {
     reviewCrumb: activation
       ? "thread · Functional › Activation"
       : "thread · Company › Revenue engine",
-    reviewTitle: activation ? "Activation · Weekly review" : "Revenue · Monthly review",
+    reviewTitle: activation
+      ? "Activation · Weekly review"
+      : "Revenue · Monthly review",
     reviewSub: activation ? "this week vs last" : "August · compared with July",
     period: activation ? "this week vs last" : "this month vs last",
     periodNoun: activation ? "this week" : "August",
+  };
+}
+
+/* ---------- the build ---------- */
+
+/** Geometry for the i-th block of a build: present, and how it arrived. */
+function blockAt(reveal: number, i: number) {
+  return {
+    shown: reveal > i,
+
+    /* Slow on the way in, matched to the step pace — a block should look
+       placed rather than flicked on. */
+    anim: "blockIn .55s ease both",
+  };
+}
+
+/**
+ * A screen assembling itself.
+ *
+ * Every surface and every thread is *built* — Arka reads a model, reconciles
+ * movements, sorts a worklist — and the screen says so while it happens: a
+ * working line naming the step in flight, and blocks that land one at a time in
+ * the order they were made. `at(i)` is the geometry for the i-th block.
+ */
+export function deriveBuild(view: View, wf: Workflow, reveal: number) {
+  const beats = buildBeatsFor(view, wf);
+  const done = reveal >= beats.length;
+  return {
+    steps: beats.length,
+    building: !done,
+    done,
+
+    /** The step in flight, or the last one once there is nothing left to do. */
+    current: beats.length ? beats[Math.min(reveal, beats.length - 1)] : "",
+    n: Math.min(reveal + 1, beats.length),
+
+    /** Progress as a width, so the working line can carry a meter. */
+    pct: beats.length
+      ? `${Math.round((Math.min(reveal, beats.length) / beats.length) * 100)}%`
+      : "100%",
+
+    /**
+     * A block that hasn't been built yet isn't there at all — it does not hold
+     * its own space. The screen grows as it is assembled, which is the whole
+     * difference between watching something being made and watching a
+     * half-loaded page.
+     */
+    at: (i: number) => blockAt(reveal, i),
   };
 }
 
@@ -148,7 +199,10 @@ export function deriveBands(level: string) {
     standing: b.altitude === level,
     bandBg: b.deferred ? "var(--surface-2)" : "var(--surface)",
     bandBd: b.altitude === level ? "var(--accent-bd)" : "var(--border)",
-    bandRule: b.altitude === level ? "3px solid var(--accent)" : "1px solid var(--border)",
+    bandRule:
+      b.altitude === level
+        ? "3px solid var(--accent)"
+        : "1px solid var(--border)",
     bandShadow: b.altitude === level ? "0 0 0 3px var(--accent-bg)" : "none",
     labelColor: "var(--ink)",
     nodes: (b.nodes || []).map((n) => {
@@ -165,7 +219,11 @@ export function deriveBands(level: string) {
         owned,
         openableShown: owned && !!n.openable && !deferred,
         dot: s ? s.dot : "transparent",
-        dotBorder: s ? "none" : deferred ? "2px dashed var(--border-3)" : "2px solid var(--border-3)",
+        dotBorder: s
+          ? "none"
+          : deferred
+            ? "2px dashed var(--border-3)"
+            : "2px solid var(--border-3)",
         dotHalo: s ? `0 0 0 4px ${s.bg}, var(--shadow-sm)` : "none",
         border:
           owned && n.severity === "watchful"
@@ -174,10 +232,7 @@ export function deriveBands(level: string) {
               ? "var(--neg-bd)"
               : "var(--border)",
         cardBg: deferred || !owned ? "var(--surface-2)" : "var(--surface)",
-        shadow:
-          owned && !deferred
-            ? "var(--shadow-md)"
-            : "var(--shadow-sm)",
+        shadow: owned && !deferred ? "var(--shadow-md)" : "var(--shadow-sm)",
         nameFg: deferred || !owned ? "var(--ink-2)" : "var(--ink)",
         goalFg: "var(--ink-2)",
         pending: !real && !deferred,
@@ -253,7 +308,10 @@ function bridgeScale(seq: BridgeStep[]): number {
 }
 
 /** `scale` is px per unit — the caller tunes it so the tallest bar fits. */
-export function deriveBridge(seq: BridgeStep[], scale: number = bridgeScale(seq)) {
+export function deriveBridge(
+  seq: BridgeStep[],
+  scale: number = bridgeScale(seq),
+) {
   const pct = (x: number) => `${Math.round((x / BRIDGE_VIEW_W) * 1000) / 10}%`;
   const round = (n: number) => Math.round(n * 10) / 10;
 
@@ -369,7 +427,11 @@ export function deriveActGuardrails() {
       dot: g.neutral ? "var(--ink-3)" : s.dot,
       bg: g.sev === "nominal" ? "var(--surface-2)" : s.bg,
       bd: g.sev === "nominal" ? "var(--border-2)" : s.bd,
-      valFg: g.neutral ? "var(--ink-2)" : g.sev === "nominal" ? "var(--ink)" : s.fg,
+      valFg: g.neutral
+        ? "var(--ink-2)"
+        : g.sev === "nominal"
+          ? "var(--ink)"
+          : s.fg,
     };
   });
 }
@@ -389,7 +451,11 @@ function mapFunnel(tracks: FunnelTrack[], lens: "level" | "delta") {
       barW: `${sp.w}%`,
       convFg: sp.convWorst ? "var(--neg)" : "var(--ink-3)",
       convWt: sp.convWorst ? "600" : "500",
-      convMark: sp.convWorst ? (lens === "delta" ? " ◀ moved" : " ◀ worst") : "",
+      convMark: sp.convWorst
+        ? lens === "delta"
+          ? " ◀ moved"
+          : " ◀ worst"
+        : "",
       drop: sp.drop || "",
     })),
   }));
@@ -412,21 +478,30 @@ export function deriveActReviewFunnel() {
 export function deriveActWorklist() {
   return ACT_WORKLIST.map((w) => {
     const s = SEV_STYLE[w.sev];
-    return { ...w, dot: s.dot, sevFg: s.fg, sevBg: s.bg, sevLabel: SEV_LABEL[w.sev].label };
+    return {
+      ...w,
+      dot: s.dot,
+      sevFg: s.fg,
+      sevBg: s.bg,
+      sevLabel: SEV_LABEL[w.sev].label,
+    };
   });
 }
 
 /** The Activation review is four cards, revealed in order rather than eight rows. */
 export const ACT_REVIEW_CARDS = 4;
 
-export function deriveActReviewReveal(threadReveal: number) {
+export function deriveActReviewReveal(reveal: number) {
   return Array.from({ length: ACT_REVIEW_CARDS }, (_, i) => ({
-    op: threadReveal > i ? 1 : 0,
-    tf: threadReveal > i ? "none" : "translateY(10px)",
+    ...blockAt(reveal, i),
   }));
 }
 
-const SEV_RANK: Record<Severity, number> = { critical: 0, watchful: 1, nominal: 2 };
+const SEV_RANK: Record<Severity, number> = {
+  critical: 0,
+  watchful: 1,
+  nominal: 2,
+};
 
 /**
  * `steady` is the resting state: nothing needs attention this period, so the
@@ -490,10 +565,31 @@ export function deriveModelCells() {
 
 /* ---------- deepening panel ---------- */
 
-export function deriveDeepen(selectedBlock: string | null) {
+/**
+ * Every block is selectable, and only two of them — the goal and the churn
+ * line — have written-up questions so far. Rather than refuse to open, a block
+ * without a recipe opens and says so: the panel is honest about being empty
+ * instead of pretending the question set is the whole of what can be asked.
+ *
+ * These blurbs are the seam where authored (or generated) recipes land. When a
+ * block gets its own DEEPEN entry it stops using this path entirely.
+ */
+const UNWRITTEN_BLURB =
+  "Nothing is written up for this block yet — its questions arrive with its recipe. " +
+  "Ask about the goal or the churn line to see what a written block does.";
+
+const DEEPEN_BLURB =
+  "A chip is a pre-written question — answers are scoped to this block and disappear when you close.";
+
+export function deriveDeepen(
+  selectedBlock: string | null,
+  fallbackTitle: string | null = null,
+) {
   const block = selectedBlock ? DEEPEN[selectedBlock] : undefined;
   return {
-    title: block ? block.title : "",
+    title: block ? block.title : (fallbackTitle ?? "This block"),
+    written: !!block,
+    blurb: block ? DEEPEN_BLURB : UNWRITTEN_BLURB,
     chips: (block ? block.chips : []).map((c) => ({
       ...c,
       dot: c.sev ? SEV_STYLE[c.sev].dot : "var(--border-3)",
@@ -505,16 +601,16 @@ export function deriveDeepen(selectedBlock: string | null) {
 
 /* ---------- review thread ---------- */
 
-export function deriveReviewRows(threadReveal: number) {
+export function deriveReviewRows(reveal: number) {
   return REVIEW_LINES.map((r, i) => {
     const churn = r.kind === "churn";
     const read = r.kind === "read";
     const foot = r.kind === "footnote";
-    const tone = TONE[(r.tone ?? "neutral") as keyof typeof TONE] ?? TONE.neutral;
+    const tone =
+      TONE[(r.tone ?? "neutral") as keyof typeof TONE] ?? TONE.neutral;
     return {
       ...r,
-      op: threadReveal > i ? 1 : 0,
-      tf: threadReveal > i ? "none" : "translateY(10px)",
+      ...blockAt(reveal, i),
       isLanded: r.kind === "landed",
       isChurn: churn,
       isMove: r.kind === "move",
@@ -538,16 +634,16 @@ export function deriveReviewRows(threadReveal: number) {
 
 /* ---------- focus thread ---------- */
 
-export function deriveFocusRows(threadReveal: number) {
+export function deriveFocusRows(reveal: number) {
   return FOCUS_LINES.map((f, i) => {
     const churn = f.kind === "churn";
     const read = f.kind === "read";
     const foot = f.kind === "footnote";
-    const tone = TONE[(f.tone ?? "neutral") as keyof typeof TONE] ?? TONE.neutral;
+    const tone =
+      TONE[(f.tone ?? "neutral") as keyof typeof TONE] ?? TONE.neutral;
     return {
       ...f,
-      op: threadReveal > i ? 1 : 0,
-      tf: threadReveal > i ? "none" : "translateY(10px)",
+      ...blockAt(reveal, i),
       isShare: f.kind === "share",
       isChurn: churn,
       isKept: f.kind === "kept",
@@ -575,16 +671,41 @@ export const churnAccounts = CHURN_ACCOUNTS;
 /** A thread is still assembling while its rows have not all revealed. */
 export function isThreadBuilding(
   view: View,
-  threadReveal: number,
+  reveal: number,
   wf: Workflow = "revenue",
 ): boolean {
   if (view === "review")
-    return threadReveal < (wf === "activation" ? ACT_REVIEW_CARDS : REVIEW_LINES.length);
-  if (view === "focus") return threadReveal < FOCUS_LINES.length;
+    return (
+      reveal < (wf === "activation" ? ACT_REVIEW_CARDS : REVIEW_LINES.length)
+    );
+  if (view === "focus") return reveal < FOCUS_LINES.length;
   return false;
 }
 
 /* ---------- build-plan overlay ---------- */
+
+/**
+ * A Revenue review this account already holds, if it holds one — built threads
+ * first (yours beats the seeded example), then the library, which a first-run
+ * account hasn't been given yet.
+ */
+function existingRevenueReview(
+  builtThreads: BuiltThread[],
+  firstRun: boolean,
+): string | null {
+  const mine = builtThreads.find(
+    (t) => t.kind === "review" && t.wf === "revenue",
+  );
+  if (mine) return mine.title;
+  if (firstRun) return null;
+  for (const g of SAVED) {
+    const hit = g.items.find(
+      (i) => i.kind === "review" && /review/i.test(i.title),
+    );
+    if (hit) return hit.title;
+  }
+  return null;
+}
 
 export function derivePlan(st: {
   plan: Plan | null;
@@ -597,28 +718,40 @@ export function derivePlan(st: {
   resolveIdx: number;
   planSettled: boolean;
   modelCollapsed: boolean;
+  builtThreads: BuiltThread[];
+  firstRun: boolean;
 }) {
   const plan = st.plan;
   const sc = st.planScope ?? ({} as Partial<PlanScope>);
   const wf: Workflow = plan?.wf ?? "revenue";
 
-  const resolveBeats = (plan ? resolveBeatsFor(plan.kind, wf) : []).map((b, i) => {
-    const done = i < st.resolveIdx;
-    const active = i === st.resolveIdx;
-    return {
-      t: b.t,
-      r: b.r,
-      dotBg: done ? "var(--pos)" : active ? "var(--accent)" : "var(--surface)",
-      dotBd: done ? "var(--pos)" : active ? "var(--accent)" : "var(--border-3)",
-      dotMark: done ? "✓" : "",
-      dotPulse: active ? "vPulse 1s ease-in-out infinite" : "none",
-      titleFg: done || active ? "var(--ink)" : "var(--ink-2)",
-      titleWt: active ? "700" : "600",
-      recipeFg: "var(--ink-2)",
-      showRecipe: done || active,
-      rowOp: done || active ? 1 : 0.5,
-    };
-  });
+  const resolveBeats = (plan ? resolveBeatsFor(plan.kind, wf) : []).map(
+    (b, i) => {
+      const done = i < st.resolveIdx;
+      const active = i === st.resolveIdx;
+      return {
+        t: b.t,
+        r: b.r,
+        dotBg: done
+          ? "var(--pos)"
+          : active
+            ? "var(--accent)"
+            : "var(--surface)",
+        dotBd: done
+          ? "var(--pos)"
+          : active
+            ? "var(--accent)"
+            : "var(--border-3)",
+        dotMark: done ? "✓" : "",
+        dotPulse: active ? "vPulse 1s ease-in-out infinite" : "none",
+        titleFg: done || active ? "var(--ink)" : "var(--ink-2)",
+        titleWt: active ? "700" : "600",
+        recipeFg: "var(--ink-2)",
+        showRecipe: done || active,
+        rowOp: done || active ? 1 : 0.5,
+      };
+    },
+  );
 
   const tags = modelTagsFor(wf);
   const modelGroups = [
@@ -677,6 +810,7 @@ export function derivePlan(st: {
       typePill: "",
       title: "",
       dedupShow: false,
+      dedupTitle: "",
       scopeChips: [] as ScopeChip[],
     };
   }
@@ -695,22 +829,23 @@ export function derivePlan(st: {
           { k: "workspace", v: sc.workspace ?? "", label: "workflow" },
           { k: "segment", v: "SMB" },
           { k: "period", v: sc.period ?? "" },
-          { k: "forWhom", v: sc.forWhom ?? "", label: "for" },
         ]
       : [
           { k: "workspace", v: sc.workspace ?? "", label: "workflow" },
           { k: "period", v: sc.period ?? "" },
-          { k: "forWhom", v: sc.forWhom ?? "", label: "for" },
         ];
 
+  /* No "for" chip. A thread is built by you, for you — every one of them, which
+     made the chip a constant dressed as a choice. Audience belongs to sharing,
+     not to scope. */
   const scopeChips: ScopeChip[] = chipBase.map((c) => {
-    const menu = c.k === "period" || c.k === "forWhom";
+    const menu = c.k === "period";
     return {
       ...c,
       label: c.label || c.k,
       menu,
       open: st.scopeMenu === c.k,
-      opts: c.k === "period" ? PERIODS : c.k === "forWhom" ? FORWHOM : [],
+      opts: c.k === "period" ? PERIODS : [],
       cursor: menu ? "pointer" : "default",
     };
   });
@@ -725,11 +860,19 @@ export function derivePlan(st: {
      * second one silently would leave two near-identical threads side by side.
      * The banner offers the one you have before it offers a duplicate.
      */
+    /**
+     * ...and it has to actually exist. The banner names a thread you already
+     * have, so it reads the same list the sidebar draws — otherwise a brand new
+     * account, whose sidebar correctly says "No threads yet", would be told it
+     * already has a monthly review.
+     */
     dedupShow:
       plan.kind === "review" &&
       wf === "revenue" &&
       sc.period === "this month vs last" &&
-      !st.dedupDismissed,
+      !st.dedupDismissed &&
+      !!existingRevenueReview(st.builtThreads, st.firstRun),
+    dedupTitle: existingRevenueReview(st.builtThreads, st.firstRun) ?? "",
     scopeChips,
   };
 }
@@ -751,8 +894,17 @@ export type IconType = "review" | "focus" | "daily";
 /**
  * Threads are "empty" when the demo toggle forces it, or when there genuinely
  * are none saved — both land on the same empty state.
+ *
+ * `newUser` is the third way in: the seeded example threads are somebody else's
+ * work, and handing them to a first-time account makes it look like the account
+ * has a history. A new user's sidebar holds exactly what they have built, which
+ * to begin with is nothing.
  */
-export function deriveSavedGroups(builtThreads: BuiltThread[], demoEmpty = false) {
+export function deriveSavedGroups(
+  builtThreads: BuiltThread[],
+  demoEmpty = false,
+  newUser = false,
+) {
   const builtItems = builtThreads.map((v, i) => ({
     title: v.title,
     meta: v.meta,
@@ -771,7 +923,11 @@ export function deriveSavedGroups(builtThreads: BuiltThread[], demoEmpty = false
         : "review") as IconType,
   }));
 
-  const groups = SAVED.map((g, gi) => ({
+  const seeded: SavedGroup[] = newUser
+    ? SAVED.map((g) => ({ ...g, items: [] }))
+    : SAVED;
+
+  const groups = seeded.map((g, gi) => ({
     ...g,
     items: [
       ...(gi === 0 ? builtItems : []),
@@ -784,9 +940,14 @@ export function deriveSavedGroups(builtThreads: BuiltThread[], demoEmpty = false
         fresh: !!v.fresh,
         bd: v.updated ? "var(--accent-bd)" : "var(--border-2)",
         shadow: "none",
-        metaFg: v.fresh ? "var(--pos)" : v.updated ? "var(--accent)" : "var(--ink-2)",
+        metaFg: v.fresh
+          ? "var(--pos)"
+          : v.updated
+            ? "var(--accent)"
+            : "var(--ink-2)",
         updated: !!v.updated,
-        iconType: (v.type || (v.kind === "focus" ? "focus" : "review")) as IconType,
+        iconType: (v.type ||
+          (v.kind === "focus" ? "focus" : "review")) as IconType,
       })),
     ],
   }));
@@ -798,6 +959,9 @@ export function deriveSavedGroups(builtThreads: BuiltThread[], demoEmpty = false
 export function deriveThreadTypes() {
   return THREAD_TYPES.map((g) => ({
     ...g,
-    items: g.items.map((i) => ({ ...i, cursor: i.parked ? "not-allowed" : "pointer" })),
+    items: g.items.map((i) => ({
+      ...i,
+      cursor: i.parked ? "not-allowed" : "pointer",
+    })),
   }));
 }

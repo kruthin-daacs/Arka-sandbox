@@ -12,7 +12,14 @@ import {
 } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
-import { ADDABLE_BEATS, DEEPEN, SKILL_MAP, planBeatsFor, resolveBeatsFor } from "./data";
+import {
+  ADDABLE_BEATS,
+  DEEPEN,
+  SKILL_MAP,
+  buildBeatsFor,
+  planBeatsFor,
+  resolveBeatsFor,
+} from "./data";
 import { deriveWorkflowChrome, isWorkflow } from "./derive";
 import type {
   BuiltThread,
@@ -70,9 +77,20 @@ interface AppState {
   planBeats: PlanBeat[];
   beatPicker: boolean;
   firstRunAtlas: boolean;
+
+  /**
+   * Nobody has built anything here yet. Distinct from `firstRunAtlas`, which is
+   * one banner on one screen: this is the whole account being new, and it is
+   * what keeps the seeded example threads out of a first-time sidebar. It ends
+   * the moment the first thread is built.
+   */
+  firstRun: boolean;
   surfaceGuide: boolean;
   modelView: boolean;
   selectedBlock: string | null;
+
+  /** What the deepening panel calls the selected block. */
+  blockTitle: string | null;
   deepAnswer: string | null;
   promoted: Record<string, string>;
   rows: Record<string, RowState>;
@@ -92,7 +110,12 @@ interface AppState {
   toast: string | null;
   resolveIdx: number;
   planSettled: boolean;
-  threadReveal: number;
+  /**
+   * How many steps of the current screen have been built. Every screen — both
+   * surfaces and both threads — assembles itself against this one counter,
+   * because you are only ever looking at one of them.
+   */
+  reveal: number;
   accountMenu: boolean;
 
   /* Demo toggles for the two resting states, driven from the annotation strip. */
@@ -104,9 +127,11 @@ const INITIAL: AppState = {
   planBeats: [],
   beatPicker: false,
   firstRunAtlas: false,
+  firstRun: false,
   surfaceGuide: false,
   modelView: false,
   selectedBlock: null,
+  blockTitle: null,
   deepAnswer: null,
   promoted: {},
   rows: {},
@@ -126,7 +151,7 @@ const INITIAL: AppState = {
   toast: null,
   resolveIdx: 0,
   planSettled: false,
-  threadReveal: 0,
+  reveal: 0,
   accountMenu: false,
   demoEmpty: false,
   demoSteady: false,
@@ -161,7 +186,7 @@ interface Store extends AppState {
 
   toggleModel: () => void;
   onDismissGuide: () => void;
-  onSelectBlock: (block: string) => void;
+  onSelectBlock: (block: string, title?: string) => void;
   onCloseDeepen: () => void;
   onAskChip: (q: string) => void;
   onPromote: () => void;
@@ -215,6 +240,32 @@ export function useApp(): Store {
   return ctx;
 }
 
+/**
+ * Whether this browser has ever finished the first-run walk (atlas → a surface
+ * → a first thread). Kept in localStorage rather than in the session, because
+ * "have I been here before" outlives a reload and there is no server-side
+ * profile to hang it on yet.
+ */
+const ONBOARDED_KEY = "arka.onboarded";
+
+function readOnboarded(): boolean {
+  try {
+    return window.localStorage.getItem(ONBOARDED_KEY) === "1";
+  } catch {
+    /* Private mode, or storage disabled: treat as onboarded rather than
+       replaying the walk on every single load. */
+    return true;
+  }
+}
+
+function writeOnboarded(): void {
+  try {
+    window.localStorage.setItem(ONBOARDED_KEY, "1");
+  } catch {
+    /* nothing to do — the walk just repeats next time */
+  }
+}
+
 function prefersReducedMotion(): boolean {
   try {
     return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -227,11 +278,35 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const view = pathToView(pathname);
+  const committed = pathToView(pathname);
   const wfParam = searchParams.get(WF_PARAM);
-  const workflow: Workflow = isWorkflow(wfParam) ? wfParam : "revenue";
+  const committedWf: Workflow = isWorkflow(wfParam) ? wfParam : "revenue";
 
   const [state, setStateRaw] = useState<AppState>(INITIAL);
+
+  /**
+   * Where we are going, before the router has got there.
+   *
+   * `view` is the URL, which is right — but a route change is a round trip to
+   * the server for the next segment's payload, and until it lands the old
+   * screen is still on screen. Clicking Open on the Atlas therefore felt like
+   * nothing had happened. The screens are client components with their data
+   * already in the bundle, so there is nothing to wait for: we switch
+   * immediately and let the URL catch up.
+   */
+  const [pending, setPending] = useState<{ view: View; wf: Workflow } | null>(
+    null,
+  );
+  const view = pending?.view ?? committed;
+  const workflow: Workflow = pending?.wf ?? committedWf;
+
+  /* The push landed (or the user went back / forward, which is also a truth we
+     must not argue with) — stop overriding it. */
+  useEffect(() => {
+    setPending((p) =>
+      p && p.view === committed && p.wf === committedWf ? null : p,
+    );
+  }, [committed, committedWf]);
 
   const resIv = useRef<ReturnType<typeof setInterval> | null>(null);
   const revIv = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -239,14 +314,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const toastT = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const setState = useCallback((patch: Patch) => {
-    setStateRaw((s) => ({ ...s, ...(typeof patch === "function" ? patch(s) : patch) }));
+    setStateRaw((s) => ({
+      ...s,
+      ...(typeof patch === "function" ? patch(s) : patch),
+    }));
   }, []);
 
   useEffect(() => {
-    /* A freshly registered account lands on /atlas?welcome=1, which is what turns
-       on the first-run teaching header and, in turn, the surface guide. */
+    /* A freshly registered account lands on /atlas?welcome=1 — but a first-time
+       visitor who signed in normally is just as new, and the walk was only ever
+       reachable through that one query string, which is why it looked missing.
+       Either signal starts it: the teaching header on the Atlas, the guide on
+       the surface it opens, and an empty thread sidebar until they build one. */
     const welcome = new URLSearchParams(window.location.search).get("welcome");
-    if (welcome === "1") setStateRaw((s) => ({ ...s, firstRunAtlas: true }));
+    const first = welcome === "1" || !readOnboarded();
+    if (first)
+      setStateRaw((s) => ({ ...s, firstRun: true, firstRunAtlas: true }));
   }, []);
 
   useEffect(
@@ -261,7 +344,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   /** Navigate, carrying the workflow. Defaults to wherever we already are. */
   const go = useCallback(
-    (v: View, wf: Workflow = workflow) => router.push(href(v, wf)),
+    (v: View, wf: Workflow = workflow) => {
+      setPending({ view: v, wf });
+      router.push(href(v, wf));
+    },
     [router, workflow],
   );
 
@@ -281,7 +367,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
           const next = s.resolveIdx + 1;
           if (next >= beats.length) {
             if (resIv.current) clearInterval(resIv.current);
-            settleT.current = setTimeout(() => setState({ planSettled: true }), 480);
+            settleT.current = setTimeout(
+              () => setState({ planSettled: true }),
+              480,
+            );
             return { ...s, resolveIdx: beats.length };
           }
           return { ...s, resolveIdx: next };
@@ -291,35 +380,78 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [setState],
   );
 
-  const startReveal = useCallback(() => {
-    if (revIv.current) clearInterval(revIv.current);
-    if (prefersReducedMotion()) {
-      setState({ threadReveal: 99 });
-      return;
-    }
-    revIv.current = setInterval(() => {
-      setStateRaw((s) => {
-        const next = s.threadReveal + 1;
-        if (next >= 8 && revIv.current) clearInterval(revIv.current);
-        return { ...s, threadReveal: next };
-      });
-    }, 155);
-  }, [setState]);
+  /**
+   * How long one step of a build holds before the next lands, per screen.
+   *
+   * Deliberately slow. These screens are assembled — a model is read, movements
+   * are reconciled, a worklist is sorted — and a build that finishes in 300ms
+   * reads as a page that was already sitting there. The pace is the honesty:
+   * you watch it being made, in the order it is made.
+   */
+  const BUILD_STEP_MS: Record<string, number> = {
+    surface: 900,
+    review: 780,
+    focus: 620,
+  };
+
+  /**
+   * Screens already assembled in this session, so returning to one is instant.
+   *
+   * This is the difference between "being built" and "being loaded". A screen
+   * is built once; pressing Back to a surface you were just looking at should
+   * put it in front of you, not replay four seconds of assembly you have
+   * already watched. Asking for the work again — running a thread, confirming a
+   * plan — is a new build, and says so by passing `force`.
+   */
+  const built = useRef<Set<string>>(new Set());
+
+  /**
+   * Build the screen out, step by step. Restartable: landing on the same view
+   * again (running a thread you are already looking at) rebuilds it.
+   */
+  const startBuild = useCallback(
+    (v: View, wf: Workflow, force = false) => {
+      if (revIv.current) clearInterval(revIv.current);
+      const beats = buildBeatsFor(v, wf);
+      const key = `${v}:${wf}`;
+      if (force) built.current.delete(key);
+
+      /* A screen with nothing written up for it (the Atlas) is simply there. */
+      if (!beats.length) {
+        setState({ reveal: 99 });
+        return;
+      }
+      if (prefersReducedMotion() || built.current.has(key)) {
+        setState({ reveal: beats.length });
+        return;
+      }
+      setState({ reveal: 0 });
+      revIv.current = setInterval(() => {
+        setStateRaw((s) => {
+          const next = s.reveal + 1;
+          if (next >= beats.length) {
+            if (revIv.current) clearInterval(revIv.current);
+            built.current.add(key);
+          }
+          return { ...s, reveal: next };
+        });
+      }, BUILD_STEP_MS[v] ?? 780);
+    },
+    [setState],
+  );
 
   /* ---- handlers (ported 1:1 from the prototype class) ---- */
 
   /**
-   * Threads stagger their rows in via `threadReveal`. In the prototype a thread
-   * was only reachable through a handler, so the animation always got kicked
-   * off; now that threads are real URLs, a deep link or refresh would land on
-   * a thread with every row still at opacity 0. Starting it here covers both
-   * routes into a thread.
+   * Arriving anywhere builds that screen. In the prototype a screen was only
+   * reachable through a handler, so the animation always got kicked off by the
+   * click; now that every screen is a real URL, a deep link, a refresh or a
+   * back button has to start it too. Keying on view + workflow covers all of
+   * them, including moving between the two workflows' surfaces.
    */
   useEffect(() => {
-    if ((view === "review" || view === "focus") && state.threadReveal === 0) {
-      startReveal();
-    }
-  }, [view, state.threadReveal]);
+    startBuild(view, workflow);
+  }, [view, workflow, startBuild]);
 
   const openPlan = useCallback(
     (kind: ThreadKind, type: string, label: string) => {
@@ -360,9 +492,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const store = useMemo<Store>(() => {
     const runView = (kind: string, wf: Workflow) => {
       const k: View = kind === "focus" ? "focus" : "review";
-      setState({ plan: null, newPickerOpen: false, threadReveal: 0 });
+      setState({ plan: null, newPickerOpen: false, reveal: 0 });
       go(k, wf);
-      startReveal();
+      startBuild(k, wf, true);
     };
 
     /** Reorder or drop a beat, keeping the list in bounds. */
@@ -411,20 +543,33 @@ export function AppProvider({ children }: { children: ReactNode }) {
           if (!el) return;
           const sc = document.getElementById("arka-scroll");
           if (sc && sc.scrollHeight > sc.clientHeight + 2) {
-            const d = el.getBoundingClientRect().top - sc.getBoundingClientRect().top;
-            sc.scrollTo({ top: Math.max(0, sc.scrollTop + d - 20), behavior: "smooth" });
+            const d =
+              el.getBoundingClientRect().top - sc.getBoundingClientRect().top;
+            sc.scrollTo({
+              top: Math.max(0, sc.scrollTop + d - 20),
+              behavior: "smooth",
+            });
           } else {
             const win = document.scrollingElement || document.documentElement;
             const d = el.getBoundingClientRect().top;
-            win.scrollTo({ top: Math.max(0, win.scrollTop + d - 20), behavior: "smooth" });
+            win.scrollTo({
+              top: Math.max(0, win.scrollTop + d - 20),
+              behavior: "smooth",
+            });
           }
         }, 60);
       },
 
       toggleModel: () => setState((s) => ({ modelView: !s.modelView })),
       onDismissGuide: () => setState({ surfaceGuide: false }),
-      onSelectBlock: (block) => setState({ selectedBlock: block, deepAnswer: null }),
-      onCloseDeepen: () => setState({ selectedBlock: null, deepAnswer: null }),
+      onSelectBlock: (block, title) =>
+        setState({
+          selectedBlock: block,
+          blockTitle: title ?? null,
+          deepAnswer: null,
+        }),
+      onCloseDeepen: () =>
+        setState({ selectedBlock: null, blockTitle: null, deepAnswer: null }),
       onAskChip: (q) => {
         const block = state.selectedBlock;
         const a = (block && DEEPEN[block]?.answers[q]) || "";
@@ -438,7 +583,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         })),
       onRowAct: (id) =>
         setState((s) => ({ rows: { ...s.rows, [id]: "done" }, menuFor: null })),
-      onToggleMenu: (id) => setState((s) => ({ menuFor: s.menuFor === id ? null : id })),
+      onToggleMenu: (id) =>
+        setState((s) => ({ menuFor: s.menuFor === id ? null : id })),
       onRowDefer: (id, kind) =>
         setState((s) => ({
           rows: { ...s.rows, [id]: DEFER_TO_ROW_STATE[kind] ?? "done" },
@@ -451,7 +597,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (m) openPlan(m[0] as ThreadKind, m[1], m[1]);
       },
       onCommand: () => openPlan("review", "Review", "Review"),
-      onToggleNewPicker: () => setState((s) => ({ newPickerOpen: !s.newPickerOpen })),
+      onToggleNewPicker: () =>
+        setState((s) => ({ newPickerOpen: !s.newPickerOpen })),
       onPickType: (kind, label) => {
         if (kind) openPlan(kind as ThreadKind, label, label);
       },
@@ -472,9 +619,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
       onAddBeat: (q) =>
         setState((s) => {
-          const pick = (ADDABLE_BEATS[s.plan?.wf ?? "revenue"] ?? []).find((p) => p.q === q);
+          const pick = (ADDABLE_BEATS[s.plan?.wf ?? "revenue"] ?? []).find(
+            (p) => p.q === q,
+          );
           if (!pick) return { beatPicker: false };
-          return { planBeats: [...s.planBeats, { ...pick }], beatPicker: false };
+          return {
+            planBeats: [...s.planBeats, { ...pick }],
+            beatPicker: false,
+          };
         }),
 
       onDismissToast: () => setState({ toast: null }),
@@ -486,18 +638,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
           scopeMenu: null,
           planTitleOverride: null,
         })),
-      onToggleModelCollapse: () => setState((s) => ({ modelCollapsed: !s.modelCollapsed })),
+      onToggleModelCollapse: () =>
+        setState((s) => ({ modelCollapsed: !s.modelCollapsed })),
 
       /* "Open it" — the existing thread, rather than a near-duplicate of it. */
       onDedupOpen: () => {
-        setState({ plan: null, selectedBlock: null, threadReveal: 0 });
+        setState({ plan: null, selectedBlock: null, reveal: 0 });
         go("review", "revenue");
-        startReveal();
+        startBuild("review", "revenue", true);
       },
 
       /* "Build a new one" — dismisses the banner and leaves the plan standing. */
       onDedupBuildNew: () => setState({ dedupDismissed: true }),
-      onCancelPlan: () => setState({ plan: null, scopeMenu: null, beatPicker: false }),
+      onCancelPlan: () =>
+        setState({ plan: null, scopeMenu: null, beatPicker: false }),
       onRunPlan: () => {
         const p = state.plan;
         if (!p) return;
@@ -513,18 +667,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
           wf: p.wf,
           built: true,
         };
+        /* The first-run walk ends where it was going: a thread of your own. */
+        writeOnboarded();
         setState((s) => ({
           plan: null,
           selectedBlock: null,
+          blockTitle: null,
           scopeMenu: null,
           beatPicker: false,
-          threadReveal: 0,
+          reveal: 0,
           surfaceGuide: false,
+          firstRun: false,
           builtThreads: [item, ...s.builtThreads],
           toast: `“${title}” added to Your threads`,
         }));
-        go(p.kind === "review" ? "review" : "focus", p.wf);
-        startReveal();
+        const builtView: View = p.kind === "review" ? "review" : "focus";
+        go(builtView, p.wf);
+        startBuild(builtView, p.wf, true);
         if (toastT.current) clearTimeout(toastT.current);
         toastT.current = setTimeout(() => setState({ toast: null }), 3200);
       },
@@ -533,12 +692,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       /* A Focus is always pulled out of the Revenue book, whichever review
          it was reached from. */
       onOpenFocus: () => {
-        setState({ focusReturn: "review", threadReveal: 0 });
+        setState({ focusReturn: "review", reveal: 0 });
         go("focus", "revenue");
-        startReveal();
+        startBuild("focus", "revenue", true);
       },
       onBackToLive: () => go("surface"),
-      onBackToReview: () => go(state.focusReturn === "surface" ? "surface" : "review"),
+      onBackToReview: () =>
+        go(state.focusReturn === "surface" ? "surface" : "review"),
 
       /* The demo jumps name Revenue's blocks and rows, so they land there
          rather than pointing at a block the current workflow hasn't got. */
@@ -556,7 +716,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
         go("surface", "revenue");
       },
       demoAct: () => {
-        setState((s) => ({ selectedBlock: null, rows: { ...s.rows, northwind: "done" } }));
+        setState((s) => ({
+          selectedBlock: null,
+          rows: { ...s.rows, northwind: "done" },
+        }));
         go("surface", "revenue");
       },
       onDemoEmpty: () => {
@@ -568,7 +731,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         go("surface", "revenue");
       },
     };
-  }, [state, view, workflow, setState, go, openPlan, startReveal]);
+  }, [state, view, workflow, setState, go, openPlan, startBuild]);
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
 }

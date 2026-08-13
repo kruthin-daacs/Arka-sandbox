@@ -514,5 +514,41 @@
       "label": "SMB booked, not yet realised",
       "kind": "footnote"
     }
-  ]
+  ],
+  "buildBeats": {
+    "surface:revenue": [
+      "Reading the month — what needs a look",
+      "Levelling recurring revenue and its guardrails",
+      "Reconciling the movements, segment by segment",
+      "Sorting what needs you today"
+    ],
+    "surface:activation": [
+      "Reading the week — activation against its target",
+      "Rebuilding the funnel on both motions",
+      "Finding who is stuck, and where"
+    ],
+    "review:revenue": [
+      "Settling where the month landed",
+      "Reconciling what moved — and where",
+      "Checking what was kept",
+      "Writing what is different from last month",
+      "Adding what is booked, not yet realised"
+    ],
+    "review:activation": [
+      "Settling where activation landed this week",
+      "Finding which step moved, and on which track",
+      "Checking whether onboarding quality held",
+      "Writing what is different from last week"
+    ],
+    "focus:revenue": [
+      "Sizing SMB's share of the book",
+      "Measuring SMB churn against the book",
+      "Pulling new business from SMB",
+      "Pulling SMB expansion",
+      "Pulling SMB contraction",
+      "Checking what SMB kept",
+      "Writing what is different about SMB",
+      "Adding SMB's booked, not yet realised"
+    ]
+  }
 }
