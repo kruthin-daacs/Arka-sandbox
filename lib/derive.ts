@@ -15,7 +15,6 @@ import {
   ADDABLE_BEATS,
   BANDS,
   BRIDGE,
-  BRIDGE_SCALE,
   CHURN_ACCOUNTS,
   DEEPEN,
   FOCUS_LINES,
@@ -26,7 +25,6 @@ import {
   MOVEMENTS,
   PERIODS,
   REVIEW_BRIDGE,
-  REVIEW_BRIDGE_SCALE,
   REVIEW_LINES,
   SAVED,
   SEG_COMPOSITION,
@@ -229,8 +227,33 @@ const BRIDGE_BAR_W = 52;
 const BRIDGE_XS = [39, 125, 211, 297, 383, 469];
 const BRIDGE_VIEW_W = 560;
 
+/**
+ * How tall the tallest balance should be drawn, as a fraction of the baseline.
+ * The remainder is headroom for the value label that sits above each bar.
+ */
+const BRIDGE_FILL = 0.78;
+
+/**
+ * px per unit, computed from the running balance rather than stored.
+ *
+ * This used to be a number in the JSON, tuned by hand to fit an MRR of 4.98.
+ * Real MRR is 826,009, which at that scale would draw a bar 27 million pixels
+ * tall. A scale is a property of the data, so it is derived from the data.
+ */
+function bridgeScale(seq: BridgeStep[]): number {
+  let cum = 0;
+  let max = 0;
+  for (const b of seq) {
+    if (b.kind === "full") cum = b.val;
+    else if (b.kind === "pos") cum += b.val;
+    else if (b.kind === "neg") cum -= b.val;
+    max = Math.max(max, cum);
+  }
+  return max > 0 ? (BRIDGE_BASELINE * BRIDGE_FILL) / max : 1;
+}
+
 /** `scale` is px per unit — the caller tunes it so the tallest bar fits. */
-export function deriveBridge(seq: BridgeStep[], scale: number) {
+export function deriveBridge(seq: BridgeStep[], scale: number = bridgeScale(seq)) {
   const pct = (x: number) => `${Math.round((x / BRIDGE_VIEW_W) * 1000) / 10}%`;
   const round = (n: number) => Math.round(n * 10) / 10;
 
@@ -298,7 +321,7 @@ export function deriveBridge(seq: BridgeStep[], scale: number) {
 
 /** The live surface's bridge: this period's opening -> movers -> closing. */
 export function deriveSurfaceBridge() {
-  return deriveBridge(BRIDGE, BRIDGE_SCALE);
+  return deriveBridge(BRIDGE);
 }
 
 /**
@@ -306,7 +329,7 @@ export function deriveSurfaceBridge() {
  * *net-new* changed, so the bars are deltas against the prior period.
  */
 export function deriveReviewBridge() {
-  return deriveBridge(REVIEW_BRIDGE, REVIEW_BRIDGE_SCALE);
+  return deriveBridge(REVIEW_BRIDGE);
 }
 
 /**

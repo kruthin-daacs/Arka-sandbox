@@ -381,9 +381,9 @@
     "the board"
   ],
   "churnAccounts": [
-    "Northwind −$20K",
-    "Harbor −$15K",
-    "Peak −$10K"
+    "Apex Partners −$1.5K",
+    "Rapid Innovations −$1.3K",
+    "Digital Solutions −$1.1K"
   ],
   "reviewLines": [
     {
@@ -416,41 +416,40 @@
     {
       "name": "July",
       "kind": "full",
-      "val": 0.65,
-      "label": "+$0.65M"
+      "val": 34846.78,
+      "label": "$34.8K"
     },
     {
       "name": "New",
-      "kind": "pos",
-      "val": 0.13,
-      "label": "+$0.13M"
+      "kind": "neg",
+      "val": 125,
+      "label": "−$125"
     },
     {
       "name": "Expansion",
       "kind": "pos",
-      "val": 0.07,
-      "label": "+$0.07M"
+      "val": 6519.96,
+      "label": "+$6.5K"
     },
     {
       "name": "Contraction",
-      "kind": "flat",
-      "val": 0,
-      "label": "flat"
+      "kind": "neg",
+      "val": 264.41,
+      "label": "−$264"
     },
     {
       "name": "Churn",
       "kind": "neg",
-      "val": 0.07,
-      "label": "−$0.07M"
+      "val": 3307.35,
+      "label": "−$3.3K"
     },
     {
       "name": "August",
       "kind": "full",
-      "val": 0.78,
-      "label": "+$0.78M"
+      "val": 37669.98,
+      "label": "$37.7K"
     }
   ],
-  "reviewBridgeScale": 176,
   "focusLines": [
     {
       "n": "1",
@@ -514,5 +513,36 @@
       "label": "SMB booked, not yet realised",
       "kind": "footnote"
     }
-  ]
+  ],
+  "revenueSummary": {
+    "landed": {
+      "mrr": "$863.7K",
+      "netNew": "+$37.7K",
+      "growth": "+4.6%",
+      "priorNetNew": "+$34.8K",
+      "priorGrowth": "+4.4%",
+      "deltaPp": "+0.2pp"
+    },
+    "kept": {
+      "nrr": "100.7%",
+      "priorNrr": "100.4%",
+      "grr": "99.4%",
+      "priorGrr": "99.8%"
+    },
+    "churn": {
+      "value": "$4.4K",
+      "rate": "0.53%",
+      "priorValue": "$1.1K",
+      "priorRate": "0.13%",
+      "delta": "+$3.3K",
+      "rateDelta": "+0.39pp"
+    },
+    "reconciliation": {
+      "new": "−$125",
+      "expansion": "+$6.5K",
+      "contraction": "−$264",
+      "churn": "−$3.3K",
+      "net": "+$2.8K"
+    }
+  }
 }

@@ -1,13 +1,13 @@
 {
   "guardrails": [
     {
-      "label": "vs target",
-      "val": "−2.2pp",
-      "sev": "watchful"
+      "label": "vs 8-wk avg",
+      "val": "−2.8pp",
+      "sev": "nominal"
     },
     {
       "label": "this week",
-      "val": "1,970 → 468",
+      "val": "30 → 17",
       "sev": "nominal",
       "neutral": true
     }
@@ -102,25 +102,25 @@
   ],
   "worklist": [
     {
-      "id": "bright",
-      "name": "Bright Labs",
-      "why": "stalled at Connect Data · 6 days",
+      "id": "5a122e49-f67e-4927-99c3-604ed35e08ce",
+      "name": "Clear Collective",
+      "why": "3 users not at value · 60 days · Self-serve",
       "verb": "Nudge",
       "sev": "watchful"
     },
     {
-      "id": "vellum",
-      "name": "Vellum Co",
-      "why": "stalled at Connect Data · 4 days",
-      "verb": "Assign",
-      "sev": "nominal"
+      "id": "edb7bf49-5baa-46ee-8ae1-9632270af923",
+      "name": "Apex AI",
+      "why": "7 users not at value · 58 days · Sales-led",
+      "verb": "Nudge",
+      "sev": "watchful"
     },
     {
-      "id": "more40",
-      "name": "+ 40 more self-serve",
-      "why": "stuck at this step",
-      "verb": "View",
-      "sev": "nominal"
+      "id": "100ebd34-87ae-4109-b639-85aa2481339e",
+      "name": "Nexus Partners",
+      "why": "8 users not at value · 57 days · Sales-led",
+      "verb": "Nudge",
+      "sev": "watchful"
     }
   ],
   "reviewFunnel": [
@@ -300,5 +300,37 @@
         "used": false
       }
     ]
+  },
+  "summary": {
+    "rate": "56.7%",
+    "priorRate": "55.6%",
+    "delta": "+1.1pp",
+    "cohort": "30 → 17",
+    "ttv": "17.8 days",
+    "priorTtv": "21.5 days",
+    "ttvDelta": "−3.7d",
+    "byMotion": [
+      {
+        "motion": "Self-serve",
+        "signups": 11,
+        "reached": 6,
+        "rate": "54.5%",
+        "delta": "−32.1pp",
+        "ttv": "16.7 days"
+      },
+      {
+        "motion": "Sales-led",
+        "signups": 19,
+        "reached": 11,
+        "rate": "57.9%",
+        "delta": "+41.2pp",
+        "ttv": "18.4 days"
+      }
+    ]
+  },
+  "cohortVariance": {
+    "spread": "±23.6pp",
+    "mean": "49.6%",
+    "cohorts": 8
   }
 }

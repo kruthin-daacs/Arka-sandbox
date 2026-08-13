@@ -62,7 +62,6 @@ export const GUARDRAILS = surfaceJson.guardrails as Guardrail[];
 /** Kept as data: the four movers are now drawn as a bridge, not as four cards. */
 export const MOVEMENTS = surfaceJson.movements as Movement[];
 export const BRIDGE = surfaceJson.bridge as BridgeStep[];
-export const BRIDGE_SCALE = surfaceJson.bridgeScale as number;
 export const SEG_COMPOSITION = surfaceJson.segComposition as SegComposition[];
 export const WORKLIST = surfaceJson.worklist as WorklistItem[];
 export const MODEL_CELLS = surfaceJson.modelCells as ModelCell[];
@@ -88,7 +87,6 @@ export function modelTagsFor(wf: Workflow): ModelTagGroups {
 
 export const REVIEW_LINES = threadsJson.reviewLines as ReviewLine[];
 export const REVIEW_BRIDGE = threadsJson.reviewBridge as BridgeStep[];
-export const REVIEW_BRIDGE_SCALE = threadsJson.reviewBridgeScale as number;
 export const FOCUS_LINES = threadsJson.focusLines as FocusLine[];
 export const CHURN_ACCOUNTS = threadsJson.churnAccounts as string[];
 
