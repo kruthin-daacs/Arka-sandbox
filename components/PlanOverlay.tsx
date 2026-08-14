@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect, useRef } from "react";
+
 import { s } from "@/lib/css";
 import { derivePlan } from "@/lib/derive";
 import { useApp } from "@/lib/store";
@@ -14,10 +16,45 @@ export function PlanOverlay() {
   const app = useApp();
   const plan = derivePlan(app);
 
+  /* The picker opens below the ＋ button, which is the last thing in a body
+     that clips at 64vh — inside a backdrop that scrolls too. Left alone it
+     lands under the fold and the first click reads as "nothing happened".
+     Walk up and scroll every ancestor that is actually clipping it, so the
+     surface moves up far enough to show the whole pool. */
+  const pickerRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!plan.beatPicker) return;
+    const el = pickerRef.current;
+    if (!el) return;
+    const raf = requestAnimationFrame(() => {
+      let moved = false;
+      for (let p = el.parentElement; p; p = p.parentElement) {
+        const oy = getComputedStyle(p).overflowY;
+        if (oy !== "auto" && oy !== "scroll") continue;
+        if (p.scrollHeight <= p.clientHeight + 1) continue;
+        const box = el.getBoundingClientRect();
+        const view = p.getBoundingClientRect();
+        /* If it's taller than the room available, pin its top; otherwise
+           bring its bottom edge in with a little breathing room. */
+        const d =
+          box.height > view.height
+            ? box.top - view.top
+            : box.bottom - view.bottom + 12;
+        if (d > 0) {
+          p.scrollTo({ top: p.scrollTop + d, behavior: "smooth" });
+          moved = true;
+        }
+      }
+      /* Nothing above it scrolls — let the document handle it. */
+      if (!moved) el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [plan.beatPicker]);
+
   return (
     <div
       onClick={app.onCancelPlan}
-      style={s`position:fixed;inset:0;z-index:45;display:flex;align-items:flex-start;justify-content:center;background:rgba(15,20,26,.30);padding:40px 24px;overflow:auto;animation:ovIn .2s ease both`}
+      style={s`position:fixed;inset:0;z-index:45;display:flex;align-items:flex-start;justify-content:center;background:rgba(15,20,26,.30);padding:40px 24px;overflow:auto;overscroll-behavior:contain;animation:ovIn .2s ease both`}
     >
       <div
         onClick={app.stop}
@@ -113,7 +150,7 @@ export function PlanOverlay() {
         {plan.settled && (
           <>
             <div
-              style={s`padding:16px 20px 18px;max-height:64vh;overflow:auto`}
+              style={s`padding:16px 20px 18px;max-height:64vh;overflow:auto;overscroll-behavior:contain`}
             >
               {/* scope: editing any of these re-plans the thread */}
               <div
@@ -335,6 +372,7 @@ export function PlanOverlay() {
                   </button>
                   {plan.beatPicker && (
                     <div
+                      ref={pickerRef}
                       style={s`margin-top:8px;border:1px solid var(--border);border-radius:11px;overflow:hidden;animation:panelIn .16s ease both`}
                     >
                       {plan.addablePool.map((a) => (
