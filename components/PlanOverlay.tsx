@@ -394,6 +394,15 @@ export function PlanOverlay() {
                           </div>
                         </button>
                       ))}
+                      {plan.addableHidden > 0 && (
+                        <button
+                          className="hov-row"
+                          onClick={(e) => app.onShowAllBeats(e)}
+                          style={s`display:block;width:100%;text-align:left;background:var(--surface-2);border:none;padding:9px 13px;cursor:pointer;font-size:12px;font-weight:600;color:var(--ink-2)`}
+                        >
+                          {plan.addableMoreLabel}
+                        </button>
+                      )}
                     </div>
                   )}
                 </>

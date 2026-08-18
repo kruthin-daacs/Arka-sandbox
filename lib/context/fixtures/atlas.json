@@ -1,0 +1,43 @@
+[
+  {
+    "cadence": "monthly",
+    "nodes": [
+      {
+        "id": "revenue_engine",
+        "name": "Revenue engine",
+        "goal": "MRR",
+        "goalValue": "$36,776",
+        "owner": "the CEO & the board",
+        "slices": [
+          "segment",
+          "motion",
+          "plan_tier"
+        ],
+        "openable": true,
+        "workflow": "revenue",
+        "contextGraphId": "dcg_9d898c08951f"
+      }
+    ]
+  },
+  {
+    "cadence": "weekly",
+    "nodes": [
+      {
+        "id": "activation",
+        "name": "Activation",
+        "goal": "Activation rate",
+        "goalValue": "59.7%",
+        "owner": "Priya & the CS team",
+        "slices": [
+          "motion",
+          "channel",
+          "segment",
+          "lifecycle_state"
+        ],
+        "openable": true,
+        "workflow": "activation",
+        "contextGraphId": "dcg_76344ab31e0a"
+      }
+    ]
+  }
+]

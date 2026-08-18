@@ -1,5 +1,6 @@
 import { s } from "@/lib/css";
 import type { deriveBridge } from "@/lib/derive";
+import { SdkGap } from "./SdkGap";
 
 type Bridge = ReturnType<typeof deriveBridge>;
 
@@ -13,7 +14,12 @@ type Bridge = ReturnType<typeof deriveBridge>;
  */
 export function MovementBridge({ bridge }: { bridge: Bridge }) {
   return (
-    <div style={s`position:relative;width:100%;min-width:460px;height:242px`}>
+    <div>
+      <SdkGap
+        label="no floating waterfall"
+        reason="da-insight-sdk's BAR/MIXED types draw every bar from zero — IConfig has no offset/base. This chart floats each mover at the running total with dashed connectors carrying it across, so it reconciles opening to closing. Through the SDK it would rank four numbers instead, which is the one thing the chart exists not to do."
+      />
+      <div style={s`position:relative;width:100%;min-width:460px;height:242px`}>
       {/* baseline */}
       <div style={s`position:absolute;left:4%;right:4%;top:214px;height:1px;background:var(--border)`} />
 
@@ -42,6 +48,7 @@ export function MovementBridge({ bridge }: { bridge: Bridge }) {
           </div>
         </div>
       ))}
+      </div>
     </div>
   );
 }

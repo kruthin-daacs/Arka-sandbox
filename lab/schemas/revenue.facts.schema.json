@@ -1,0 +1,181 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "revenue.facts.schema.json",
+  "title": "Revenue FACTS (bridge shape)",
+  "description": "What the query engine hands the judgment skill for one period. Every number the skill may ever say originates here; the skill computes nothing. Assembled by lib/facts/revenue.ts from the context graph's two faces (dcg_config declares, context_data computes) plus the warehouse for prior periods and trends.",
+  "type": "object",
+  "required": ["workflow", "shape", "period", "goal", "guardrails", "movements", "base_by_segment", "concentration", "trend", "leading", "act_candidates", "gaps"],
+  "additionalProperties": true,
+
+  "properties": {
+    "workflow": { "type": "string", "examples": ["revenue_engine"] },
+    "shape": { "const": "bridge" },
+
+    "period": {
+      "type": "object",
+      "required": ["current", "grain"],
+      "properties": {
+        "current": { "type": "string", "description": "Period label, e.g. 2025-06.", "examples": ["2025-06"] },
+        "prior": { "type": ["string", "null"], "description": "The preceding period, or null if there is none." },
+        "grain": { "enum": ["day", "week", "month", "quarter"] }
+      }
+    },
+
+    "goal": {
+      "type": "object",
+      "required": ["metric", "value", "unit", "target", "prior", "variance_flagged"],
+      "properties": {
+        "metric": { "type": "string" },
+        "value": { "type": ["number", "null"], "description": "From context_data, so it matches the figure already on screen." },
+        "unit": { "type": ["string", "null"], "examples": ["usd", "pct", "ratio"] },
+        "target": {
+          "type": ["number", "null"],
+          "description": "The plan line. NULL means none is authored on the graph — see the note on guardrail status; the skill's goal-vs-target comparison is then unavailable and must not be substituted for."
+        },
+        "prior": { "type": ["number", "null"] },
+        "variance_flagged": {
+          "type": "boolean",
+          "description": "Triggers the recipe's conditional `spread` atom. False when the graph carries no variance band, which is not the same as a band that was checked and found tight."
+        }
+      }
+    },
+
+    "guardrails": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "value", "unit", "threshold", "direction", "status", "prior", "vs_prior"],
+        "properties": {
+          "name": { "type": "string" },
+          "value": { "type": ["number", "null"] },
+          "unit": { "type": ["string", "null"] },
+          "threshold": { "type": ["number", "null"], "description": "The authored target. Null when the graph declares none." },
+          "direction": {
+            "type": ["string", "null"],
+            "enum": ["up", "down", null],
+            "description": "Which way is good, as the graph declares it. Null when undeclared — do NOT default it: assuming `up` inverts the verdict for metrics like burn_multiple where lower is better."
+          },
+          "status": {
+            "type": ["string", "null"],
+            "enum": ["nominal", "watchful", "critical", null],
+            "description": "THE THRESHOLD VERDICT, AND NULL IS A FIRST-CLASS STATE. Null means no threshold is authored, so no breach verdict exists — it does NOT mean nominal. Defaulting null to `nominal` makes the surface report a calm month on no evidence, which is the worst failure this pipeline can produce. A consumer that cannot handle null must refuse to set tone, not guess it."
+          },
+          "status_basis": { "type": "string", "description": "Why status is null, so a consumer can state the gap rather than hide it." },
+          "prior": { "type": ["number", "null"] },
+          "vs_prior": {
+            "type": ["string", "null"],
+            "enum": ["improving", "worsening", "flat", null],
+            "description": "Direction of travel against `prior`. A DIFFERENT FACT from status: off-normal, not off-target. The skill's salience rule distinguishes the two (test 3 adversity vs test 4 surprise) and they must not be conflated. Null when `direction` is undeclared."
+          }
+        }
+      }
+    },
+
+    "movements": {
+      "type": "array",
+      "description": "The bridge terms. Each carries MAGNITUDE plus a kind; the sign lives in `kind`, never in `value`.",
+      "items": {
+        "type": "object",
+        "required": ["name", "kind", "value", "prior_value", "by_segment"],
+        "properties": {
+          "name": { "type": "string" },
+          "metric": { "type": "string" },
+          "kind": { "enum": ["add", "subtract"], "description": "Derived from the graph's desired_direction, not from the metric's name." },
+          "value": {
+            "type": ["number", "null"],
+            "minimum": 0,
+            "description": "MAGNITUDE, never signed. The warehouse returns churn negative; a subtract holding a negative value cancels itself out and reads as a positive contribution in both the waterfall and the worsened-vs-prior test."
+          },
+          "prior_value": { "type": ["number", "null"], "minimum": 0 },
+          "by_segment": {
+            "type": "object",
+            "additionalProperties": { "type": "number", "minimum": 0 },
+            "description": "Absolute magnitudes per segment. Empty when the split could not be read — check `gaps` before reading that as no activity."
+          }
+        }
+      }
+    },
+
+    "base_by_segment": {
+      "type": "object",
+      "additionalProperties": { "type": "number", "minimum": 0, "maximum": 1 },
+      "description": "Each segment's SHARE of the book, summing to ~1. This is the denominator of over_index, so it must be shares and not currency."
+    },
+    "base_by_segment_absolute": {
+      "type": "object",
+      "additionalProperties": { "type": "number" },
+      "description": "The same split in the goal's unit, so a share can be traced back to a figure."
+    },
+
+    "concentration": {
+      "type": "array",
+      "description": "One entry per movement, for the segment that leads it. Only the dominant segment's index carries meaning; the rest is noise.",
+      "items": {
+        "type": "object",
+        "required": ["movement", "segment", "share_of_mover", "share_of_base", "over_index"],
+        "properties": {
+          "movement": { "type": "string" },
+          "segment": { "type": "string" },
+          "share_of_mover": { "type": "number", "minimum": 0, "maximum": 1 },
+          "share_of_base": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
+          "over_index": {
+            "type": "number",
+            "minimum": 0,
+            "description": "share_of_mover / share_of_base. ~1.0 is proportionate and not a story. The skill's surprise test starts at >= 1.25, tuned per workflow and never per month."
+          }
+        }
+      }
+    },
+
+    "trend": {
+      "type": "object",
+      "description": "Series per metric, oldest first, for the forward read. An EMPTY array is ambiguous on its own — a metric with no activity and a metric whose query failed both land here, so `gaps` is authoritative.",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": ["period", "value"],
+          "properties": {
+            "period": { "type": "string" },
+            "value": { "type": "number" }
+          }
+        }
+      }
+    },
+
+    "leading": {
+      "type": ["object", "null"],
+      "description": "A leading indicator, if the workflow declares one. Null for Revenue, which makes the skill's `coming` slot fall back to a directional trend read."
+    },
+
+    "act_candidates": {
+      "type": "array",
+      "description": "At-risk entities, ranked by the skill. Empty when no per-entity risk signal exists; the salience rule's never-zero clause then yields a calm flag rather than an invented worklist.",
+      "items": {
+        "type": "object",
+        "required": ["entity", "signal", "value_at_risk"],
+        "properties": {
+          "entity": { "type": "string" },
+          "signal": { "enum": ["usage_drop", "seat_limit", "renewal_soon"] },
+          "detail": { "type": "string" },
+          "value_at_risk": { "type": "number", "minimum": 0 }
+        }
+      }
+    },
+
+    "gaps": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "REQUIRED, and authoritative over any empty value above. Every field this run could not fill, and why. A consumer must read this before treating a zero, a null or an empty series as a finding: it is what separates 'nothing happened' from 'we could not ask'."
+    },
+
+    "_source": {
+      "type": "object",
+      "description": "Provenance of this capture.",
+      "properties": {
+        "context_graph_id": { "type": "string" },
+        "generated_from": { "type": "string" }
+      }
+    }
+  }
+}

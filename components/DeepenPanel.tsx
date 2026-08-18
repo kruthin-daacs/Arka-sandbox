@@ -53,7 +53,7 @@ export function DeepenPanel() {
             {chips.map((c) => (
               <button
                 key={c.q}
-                onClick={() => app.onAskChip(c.q)}
+                onClick={() => app.onAskChip(c.q, c.atomType)}
                 style={s`display:flex;align-items:center;gap:9px;text-align:left;background:${c.bg};border:1px solid ${c.bd};border-radius:10px;padding:11px 13px;cursor:pointer`}
               >
                 <span

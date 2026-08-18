@@ -10,8 +10,10 @@ import {
   deriveWorkflowChrome,
 } from "@/lib/derive";
 import { DEV_AUTH_BYPASS } from "@/lib/auth/devBypass";
+import { provenanceFor } from "@/lib/data";
 import { useApp } from "@/lib/store";
 import { useAnnotations } from "@/lib/useAnnotations";
+import { AssistantPanel } from "./AssistantPanel";
 import { DeepenPanel } from "./DeepenPanel";
 import { PlanOverlay } from "./PlanOverlay";
 import { ThreadIcon } from "./ThreadIcon";
@@ -51,6 +53,17 @@ function AnnotationStrip() {
       <span style={s`font-size:13px;color:var(--strip-warn);font-weight:600`}>
         {metaState}
       </span>
+      <span style={s`width:1px;height:14px;background:var(--strip-bd)`} />
+      <span style={s`font-size:13px;color:var(--strip-ink)`}>source:</span>
+      <span
+        style={s`font-size:13px;font-weight:600;color:${
+          provenanceFor(app.workflow)?.source === "graph"
+            ? "var(--strip-accent)"
+            : "var(--strip-warn)"
+        }`}
+      >
+        {provenanceFor(app.workflow)?.source ?? "unavailable"}
+      </span>
       <div style={s`margin-left:auto;display:flex;align-items:center;gap:14px`}>
         {app.view === "surface" && (
           <>
@@ -84,6 +97,33 @@ function AnnotationStrip() {
   );
 }
 
+/**
+ * Why a screen is empty.
+ *
+ * This is the one piece of provenance that is NOT annotation-only. With the
+ * sample data gone, an unmodelled workflow renders an empty frame, and an empty
+ * frame with no explanation is indistinguishable from a broken one. So this
+ * says which of the two it is, in the model's own words. When the graph
+ * answered there is nothing to explain and no bar appears.
+ */
+function ProvenanceNotice() {
+  const app = useApp();
+  const provenance = provenanceFor(app.workflow);
+  if (!provenance || provenance.source !== "unavailable") return null;
+
+  return (
+    <div
+      style={s`background:var(--caution-bg);border-bottom:1px solid var(--caution-bd);color:var(--ink-2);display:flex;align-items:center;gap:9px;padding:7px 22px;font-size:12px;flex-shrink:0`}
+    >
+      <span
+        style={s`width:6px;height:6px;border-radius:50%;background:var(--caution);flex-shrink:0`}
+      />
+      <span style={s`font-weight:600;color:var(--ink)`}>Nothing to show</span>
+      <span>{provenance.note ?? "no source answered for this workflow"}</span>
+    </div>
+  );
+}
+
 function ProductChrome({ user }: { user: SessionUser }) {
   const app = useApp();
   const initial = (user.name || user.email || "?").charAt(0).toUpperCase();
@@ -110,7 +150,14 @@ function ProductChrome({ user }: { user: SessionUser }) {
       </div>
       {/* The ⌘K jump-to bar was disabled in the prototype (sc-if false) — it
           returns when entities resolve across the map. */}
-      <div style={s`margin-left:auto;position:relative`}>
+      <button
+        onClick={app.onToggleAssistant}
+        title="Ask Arka"
+        style={s`margin-left:auto;width:34px;height:34px;border-radius:9px;background:${app.assistantOpen ? "var(--surface)" : "transparent"};border:1px solid ${app.assistantOpen ? "var(--accent-bd)" : "var(--border)"};color:var(--ink-2);display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:16px`}
+      >
+        💬
+      </button>
+      <div style={s`position:relative`}>
         {app.accountMenu && (
           <>
             <div
@@ -446,6 +493,7 @@ export function AppShell({
     >
       {annotations && <AnnotationStrip />}
       <ProductChrome user={user} />
+      <ProvenanceNotice />
 
       <div style={s`flex:1;min-height:0;display:flex;overflow:hidden`}>
         {showRail && <Rail />}
@@ -462,6 +510,7 @@ export function AppShell({
       {app.newPickerOpen && showRail && <NewThreadPicker />}
       {app.selectedBlock && <DeepenPanel />}
       {app.plan && <PlanOverlay />}
+      {app.assistantOpen && <AssistantPanel />}
       <Toast />
     </div>
   );

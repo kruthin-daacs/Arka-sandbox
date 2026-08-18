@@ -1,0 +1,55 @@
+{
+  "_note": "RECIPE SPEC (spec face) for the bridge operating surface. Stored in the recipe library, authored once per shape. Workflow-agnostic: any bridge workflow reuses it; only {noun} differs. Injected at runtime as RECIPE. The skill reads it; it never changes it. Atom choice is the recipe's (locked); skill_fills are what the skill returns.",
+
+  "recipe_id": "bridge.surface",
+  "shape": "bridge",
+  "kind": "operating_surface",
+  "applies_to_workflows": ["revenue_engine", "pnl", "expansion"],
+  "noun_from": "workflow.goal.display_name",
+
+  "slots": [
+    {
+      "id": "goal",
+      "question_voice": "Where does {noun} stand?",
+      "atoms": ["goal-readout", "guardrail-row"],
+      "conditional_atoms": [
+        { "atom": "spread", "trigger": "facts.goal.variance_flagged == true" }
+      ],
+      "queries": ["goal", "guardrails"],
+      "skill_fills": ["tone", "flag_candidate"]
+    },
+    {
+      "id": "operation",
+      "question_voice": "What moved {noun} — and where?",
+      "atoms": ["waterfall", "composition-split", "entity-labels"],
+      "queries": ["movements", "movements.by_segment", "concentration", "base_by_segment"],
+      "skill_fills": ["lead_mover", "concentration", "flag_candidate", "phrasing"]
+    },
+    {
+      "id": "coming",
+      "question_voice": "What's coming?",
+      "atoms": ["trend-line"],
+      "conditional_atoms": [
+        { "atom": "leading-signal", "trigger": "facts.leading != null" }
+      ],
+      "queries": ["trend", "leading"],
+      "skill_fills": ["surface", "mode", "flag_candidate", "phrasing"]
+    },
+    {
+      "id": "act",
+      "question_voice": "Who needs me?",
+      "atoms": ["act-list"],
+      "queries": ["act_candidates"],
+      "cap": 3,
+      "skill_fills": ["ranked"]
+    },
+    {
+      "id": "flag",
+      "atoms": ["flag-callout"],
+      "selected_by": "salience_rule",
+      "skill_fills": ["slot", "won_by", "one_liner"]
+    }
+  ],
+
+  "render_order": ["goal", "operation", "coming", "act", "flag"]
+}

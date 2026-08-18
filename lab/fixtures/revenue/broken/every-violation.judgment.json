@@ -1,0 +1,39 @@
+{
+  "_note": "Deliberately broken. Each field violates one rule the Validator must catch. A validator is only proven by what it rejects, so this is the negative fixture.",
+
+  "goal": {
+    "tone": "critical",
+    "flag_candidate": true,
+    "basis": ["goal.value", "guardrails[].breach_level"]
+  },
+  "operation": {
+    "lead_mover": "expansion_mrr",
+    "concentration": { "segment": "APAC", "read": "APAC leads", "unusual": true },
+    "flag_candidate": true,
+    "phrasing": "Churn hit 8,412.90 and NRR fell to 71.4%.",
+    "basis": ["movements[churned_mrr].value"]
+  },
+  "coming": {
+    "surface": true,
+    "mode": "predictive",
+    "flag_candidate": true,
+    "phrasing": "Churn will double next month.",
+    "basis": []
+  },
+  "act": {
+    "ranked": [
+      { "entity": "Northwind Labs", "verb": "reach out" },
+      { "entity": "Acme Corp", "verb": "upgrade" },
+      { "entity": "Harbor Studios", "verb": "assign" },
+      { "entity": "Globex", "verb": "assign" }
+    ],
+    "basis": ["act_candidates"]
+  },
+  "flag": {
+    "slot": "deeper_why",
+    "won_by": "",
+    "one_liner": "",
+    "basis": ["concentration[churned_mrr].over_index"]
+  },
+  "summary": { "text": "extra slot the recipe never declared", "basis": ["goal.value"] }
+}

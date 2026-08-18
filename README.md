@@ -1,17 +1,128 @@
-# Arka
+# Arka — sandbox
 
 Decision intelligence for operators — Atlas, an Operating Surface, and threads for
 reading what moved and what needs you.
 
-Ported from the single-file prototype export kept in the repo as visual reference —
+This is the **sandbox** version: the clickable prototype, rewired to read the business
+from the Context Intelligence stack. **There is no sample data.** Every figure, metric
+name, funnel stage and question on screen comes from the model, and anything the model
+cannot answer renders empty with the reason attached.
+
+Ported from the single-file prototype export kept as visual reference —
 `Vedha Revenue loop.html`. Nothing builds from it; it is the design of record, and the
 app is the port. (The prototype calls the product Vedha; the app calls it Arka.)
 
 ```bash
 npm install
-cp .env.example .env.local     # then fill in your Supabase credentials
+cp .env.example .env.local     # then fill in Supabase + Context Intelligence
 npm run dev                    # http://localhost:3000
 ```
+
+## The intelligence layer
+
+Arka reads the business through **`context_intelligence_mcp`** — the MCP server over
+`context_intelligence`'s semantic layer, atomic insight engine, context graphs and
+skills. The app talks to that repo's REST mirror, which serves the same 16-tool surface
+an agent gets over the MCP protocol, so the screens and any future agent read the
+business through one contract rather than two that drift.
+
+```
+Arka  ──►  context_intelligence_mcp  ──►  context_intelligence  ──►  ClickHouse
+ :3000        REST mirror :8083              FastAPI :8090            b2b_new
+              (MCP proto :8011)
+```
+
+Start the two services, then Arka:
+
+```bash
+cd ../Context-Intelligence     && ./run.sh                      # :8090, Docker
+cd ../context_intelligence_mcp && uvicorn main:app --port 8083  # the mirror
+```
+
+```
+CONTEXT_MCP_URL=http://127.0.0.1:8083
+CONTEXT_WORKSPACE_ID=ws_...        # the workspace registered on the backend
+```
+
+`node --env-file=.env.local tools/probe-context.mjs` prints exactly what the layer is
+answering right now, section by section, with the provenance of each. It is the first
+thing to run when a screen looks wrong.
+
+### Where the figures come from
+
+There are two sources, and no third. The order was settled by a real outage rather than
+in the abstract: with the warehouse unreachable, every compute route failed while the
+finalized context graph still returned `activation_rate 0.609` and a full five-stage
+funnel — because finalizing **persists** its figures.
+
+| | Source | Answers when | Gives |
+| --- | --- | --- | --- |
+| 1 | The context graph's `context_data` | always, once finalized | goal, drivers, guardrails, funnel levels and per-stage conversion, the decision map |
+| 2 | Atoms and skills | while ClickHouse is reachable | movement, contribution, thread rows, the stalled census |
+
+The sample fixtures were **deleted**, not kept as a fallback — a fallback that renders
+identically to the real thing is how a demo number ends up in a board deck. A section
+neither source can answer renders empty and says why, always, not only behind
+`?annotations=1`. When the graph answered there is nothing to explain and no notice
+appears.
+
+### What is real today, and what is empty
+
+With the warehouse down and no revenue context graph on the deployed workspace:
+
+| Screen | State |
+| --- | --- |
+| Atlas | **Real** — the workspace's actual decision scopes, banded by cadence, with their goal values |
+| Activation surface | **Real** — goal 60.9%, guardrails, the five-stage funnel with per-stage conversion vs expectation |
+| Model view | **Real** — the decision exactly as the graph states it, for either workflow |
+| Build plan | **Real** — the beats are the `review` skill's own steps; `＋ add a beat` offers the implemented half of the 28-atom catalogue |
+| Deepen panel | **Real** — the skills' `deepening` steps, including the ones the service declares unanswerable, with its reason |
+| Revenue surface | **Empty** — no context graph names a `revenue_engine` space here. `tools/setup-context-graphs.mjs` creates one |
+| Review / Focus threads | **Empty** — a thread is a skill run, which is one warehouse query per step |
+| Worklist, movement bridge, segment composition | **Empty** — `stalled` / `contributor` reads, all warehouse queries |
+
+The movement bridge is built and correct; it needs a space whose drivers are the movers
+of its goal, which Revenue is and Activation is not. It fills the moment a revenue graph
+is finalized — no ClickHouse required, since the graph stores its figures.
+
+### The model is read off the graph, never typed in here
+
+No metric name, stage, dimension or period is written down in this app. They all come
+from `dcg_config` / `context_data`, because the two workspaces in play name the same
+ideas differently — one calls a stage `step_dashboard_viewed_users`, the other
+`users_entered_step_dashboard_viewed` — and one models a single `funnel` where the other
+models named `funnels`. `lib/context/graph.ts` normalises both. Pointing at a different
+workspace is a `.env` change, not a port.
+
+The one thing the model cannot supply is **expected conversion**, which is a business
+declaration rather than a measurement. Where it is absent the funnel renders levels and
+actual conversion and marks no worst step, rather than inventing a target and colouring
+the screen with it.
+
+### A skill is the build plan
+
+The plan overlay's beats are not written here either. A skill on the service is an
+ordered list of `{question, tier, atom, target}` — which is precisely what a build plan
+is — so `lib/context/adapt.ts` reads `GET /skills/{name}` and renders its steps. The
+plan a user reorders is the plan the service would actually run. `tier: surface |
+deepening` maps onto the operating surface and the deepen panel, which is the same
+distinction the design already drew.
+
+Focus threads have no declared skill counterpart, so they have no recipe at all. That
+is a real gap in the service's skill library, left visible rather than papered over by
+pointing Focus at the Review skill.
+
+### Authoring the decision scopes
+
+```bash
+node --env-file=.env.local tools/setup-context-graphs.mjs --dry   # inspect
+node --env-file=.env.local tools/setup-context-graphs.mjs         # create + finalize
+```
+
+This one talks to `context_intelligence` on :8090 directly, because the mirror is
+read-only for context graphs — authoring a decision scope is a setup act, not something
+a screen does. The service rejects any graph naming a metric or dimension the semantic
+layer does not have, so it cannot half-succeed.
 
 Without credentials the auth screens render a setup notice explaining what to add,
 rather than failing with a stack trace.
@@ -111,10 +222,10 @@ model scope, collapsed by default: which metrics, slices and things the beats dr
 and which are available to add. `Confirm & run →` builds the thread, drops it at the top
 of Your threads and toasts.
 
-Recipes live in `mock/threads.json` under `planBeats`, keyed `kind:workflow`
-(`review:revenue`, `review:activation`, `focus:revenue`) with `addableBeats` keyed by
-workflow. `planBeatsFor()` falls back `kind:workflow` → `kind:revenue` →
-`review:revenue`, so a new workflow renders something sane before its recipe is written.
+Recipes are the service's skills, not a written list: `planBeatsLive()` reads the steps
+of `GET /skills/review`, and `＋ add a beat` offers the implemented atoms from
+`GET /atomic-insights`. A thread kind with no declared skill — Focus — has no recipe,
+and its plan is empty rather than borrowing another one's.
 
 ## Layout
 
@@ -130,13 +241,20 @@ components/auth/        login, register, Google button, setup notice
 components/             AppShell (chrome + overlays) and one file per screen
 components/MovementBridge.tsx  the reconciling bar chart, shared surface/review
 components/FunnelTracks.tsx    the funnel by motion, level lens or delta lens
-lib/data.ts             the only module that reads mock/*.json
+lib/context/client.ts   the boundary to the MCP mirror; never throws
+lib/context/types.ts    observed response shapes (both funnel shapes)
+lib/context/graph.ts    reading a context graph without hardcoding a workspace
+lib/context/workflows.ts  binding Arka's two workflows to decision scopes by space name
+lib/context/compose.ts  the whole payload one render needs, with provenance
+lib/context/adapt.ts    live model -> the shapes lib/derive.ts already renders
+tools/probe-context.mjs   what the layer is answering right now, with provenance
+tools/setup-context-graphs.mjs  author + finalize the two decision scopes
+lib/data.ts             the live payload, plus the little product copy that is not data
 lib/derive.ts           presentation logic (colours, ordering, geometry, reveal state)
 lib/tokens.ts           semantic colour tokens -> var(--x) references
 lib/store.tsx           app state + every handler, in one context
 lib/css.ts              CSS-text -> style-object helper
 app/globals.css         the palette (:root), base rules, keyframes
-mock/*.json             all content, grouped by screen or workflow
 ```
 
 `AppProvider` sits on the authed group rather than the root layout: it reads the URL
@@ -260,13 +378,25 @@ Created* auth hook or a trigger on `auth.users`.
    Turn it off for local development if you want instant sign-in; `/register` handles
    both outcomes.
 
-## Mock data
+## No mock data
 
-Everything the UI renders comes from `mock/*.json`, grouped so each file maps to one
-future endpoint (`atlas.json` → `GET /api/atlas`, `activation.json` →
-`GET /api/workflows/activation`, and so on). `lib/data.ts` is the only module that
-imports them, so going live means changing that file — swap the imports for fetches and
-make the getters async — not the components.
+`mock/`, `lib/queries/`, `lib/clickhouse.ts` and `tools/refresh-fixtures.mjs` are gone.
+The app no longer queries the warehouse directly at all — it asks the intelligence
+layer, which owns the semantic model those queries used to duplicate.
+
+`lib/data.ts` is still the single access point, but it now reads a live payload:
+`setLive()` is applied in `AppProvider`'s render body from a payload the server layout
+fetched. During render rather than in an effect, on purpose — an effect runs after
+hydration, so the server would render one thing, the client another, and React would
+report a mismatch on every screen showing a number.
+
+What is still written down there is **product copy, not data**: the three severity
+words, the defer menu's options. The test applied throughout — if it asserts something
+about the business, it comes from the model.
+
+`lib/derive.ts` — 967 lines of trusted presentation logic — was **not** rewritten.
+`lib/context/adapt.ts` produces the shapes it already consumes instead, so a port bug
+and a rewiring bug can never look alike.
 
 | File | Holds |
 | --- | --- |

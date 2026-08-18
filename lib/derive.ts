@@ -8,37 +8,34 @@
  * numbers and these functions decide how they look).
  */
 import {
-  ACT_FUNNEL,
-  ACT_GUARDRAILS,
-  ACT_REVIEW_FUNNEL,
-  ACT_WORKLIST,
-  ADDABLE_BEATS,
-  BANDS,
-  BRIDGE,
-  CHURN_ACCOUNTS,
-  DEEPEN,
-  FOCUS_LINES,
-  GUARDRAILS,
-  LEVELS,
-  MODEL_CELLS,
-  MOVEMENTS,
-  PERIODS,
-  REVIEW_BRIDGE,
-  REVIEW_LINES,
-  SAVED,
-  SEG_COMPOSITION,
   SEV_LABEL,
-  THREAD_TYPES,
-  WORKLIST,
+  addableBeatsLive,
+  bandsLive,
+  bridgeFor,
   buildBeatsFor,
-  modelTagsFor,
-  resolveBeatsFor,
+  cadenceFor,
+  deepenLive,
+  funnelFor,
+  guardrailsFor,
+  levelsLive,
+  modelCellsFor,
+  modelTagsForLive,
+  periodsFor,
+  planBeatsLive,
+  skillsLive,
+  sliceMembersFor,
+  windowFor,
 } from "./data";
 import { DELTA_STYLE, MARK, SEGMENT_MARK, SEV_STYLE, TONE } from "./tokens";
 import type {
+  ActWorklistItem,
   BridgeStep,
   BuiltThread,
+  FocusLine,
+  Movement,
   FunnelTrack,
+  ReviewLine,
+  WorklistItem,
   Plan,
   PlanBeat,
   PlanScope,
@@ -48,6 +45,7 @@ import type {
   View,
   Workflow,
 } from "./types";
+import { RUNNABLE_WORKFLOWS } from "./types";
 
 /**
  * The prototype shipped a "stance" seam (copilot vs neutral scorecard) with the
@@ -90,12 +88,6 @@ export function deriveMeta(
 
 /* ---------- workflow ---------- */
 
-/**
- * Which Atlas nodes open onto a live surface. Everything else on the map is
- * drawn and named but not yet walkable.
- */
-export const RUNNABLE_WORKFLOWS: Workflow[] = ["revenue", "activation"];
-
 export function isWorkflow(id: string | null | undefined): id is Workflow {
   return !!id && (RUNNABLE_WORKFLOWS as string[]).includes(id);
 }
@@ -104,33 +96,72 @@ export function isWorkflow(id: string | null | undefined): id is Workflow {
  * The two workflows read at different altitudes and cadences, and that changes
  * the words around every screen — the crumb, the period, the thread title.
  */
+/**
+ * The words around a screen that change with the workflow.
+ *
+ * The period wording is read off the graph's own window rather than written
+ * down. It used to say "August · compared with July" for Revenue — a specific
+ * claim about which months were on screen, made by a constant, while the graph
+ * this app actually reads was finalized for June 2025. A hardcoded period is
+ * the same class of fiction as a hardcoded figure, so it goes the same way.
+ *
+ * Altitude is the graph's cadence. The prototype's "Company" and "Functional"
+ * were two of four hand-drawn altitudes; the model has no altitude concept and
+ * bands Atlas by cadence, so the crumb says the same thing Atlas does.
+ */
 export function deriveWorkflowChrome(wf: Workflow) {
   const activation = wf === "activation";
+  const name = activation ? "Activation" : "Revenue engine";
+  const cadence = cadenceFor(wf);
+  const win = windowFor(wf);
+
+  /* "weekly" -> "this week". A cadence is an adjective in the model and a noun
+     phrase on screen; anything the map does not name falls back to "period". */
+  const noun =
+    cadence === "daily"
+      ? "day"
+      : cadence === "weekly"
+        ? "week"
+        : cadence === "monthly"
+          ? "month"
+          : cadence === "yearly" || cadence === "annual"
+            ? "year"
+            : "period";
+
+  const crumbTop = cadence ? metricLabelish(cadence) : "Unmodelled";
+  const periodLabel = win ? `${win.fromtime} → ${win.totime}` : "no window declared";
+
   return {
     isRevenue: !activation,
     isActivation: activation,
-    name: activation ? "Activation" : "Revenue engine",
+    name,
 
     /** Short form, used where a thread title needs the workflow not the node. */
     shortName: activation ? "Activation" : "Revenue",
-    crumbTop: activation ? "Functional" : "Company",
-    nowSub: activation ? "this week" : "this month",
+    crumbTop,
+    nowSub: `this ${noun}`,
 
     /** Same period, phrased for prose rather than for a label. */
-    nowNoun: activation ? "the week" : "the month",
+    nowNoun: `the ${noun}`,
 
-    /** Model view is written up for Revenue only; Activation's is still a stub. */
-    showModelBtn: !activation,
-    reviewCrumb: activation
-      ? "thread · Functional › Activation"
-      : "thread · Company › Revenue engine",
-    reviewTitle: activation
-      ? "Activation · Weekly review"
-      : "Revenue · Monthly review",
-    reviewSub: activation ? "this week vs last" : "August · compared with July",
-    period: activation ? "this week vs last" : "this month vs last",
-    periodNoun: activation ? "this week" : "August",
+    /* The Model view is read straight off the context graph now, so it answers
+       for both workflows — it used to be written up for Revenue only. */
+    showModelBtn: true,
+    reviewCrumb: `thread · ${crumbTop} › ${name}`,
+    reviewTitle: `${activation ? "Activation" : "Revenue"} · ${
+      cadence ? metricLabelish(cadence) : ""
+    } review`.replace(/\s+/g, " ").trim(),
+
+    /** What period the figures cover, as the graph states it. */
+    reviewSub: periodLabel,
+    period: periodLabel,
+    periodNoun: win ? win.totime : `this ${noun}`,
   };
+}
+
+/** "weekly" -> "Weekly". Local to the chrome; not a metric name. */
+function metricLabelish(word: string): string {
+  return word ? word[0].toUpperCase() + word.slice(1) : word;
 }
 
 /* ---------- the build ---------- */
@@ -193,69 +224,81 @@ const OWNED_NODES = [
   "monetisation",
 ];
 
+/**
+ * Atlas, from the decision scopes the workspace actually models.
+ *
+ * A node is a context graph. `owned` used to be a hardcoded list of seven node
+ * ids; it is now simply whether the scope is one of the two Arka can walk,
+ * which the payload already decided. Severity is absent because the model
+ * declares no threshold for a space as a whole — the dot says "modelled" or
+ * "not walkable", not "healthy", which is the honest thing a map can claim.
+ */
 export function deriveBands(level: string) {
-  return BANDS.map((b) => ({
-    ...b,
-    standing: b.altitude === level,
-    bandBg: b.deferred ? "var(--surface-2)" : "var(--surface)",
-    bandBd: b.altitude === level ? "var(--accent-bd)" : "var(--border)",
+  /* The standing altitude defaults to the first band the map actually has.
+     It used to default to the literal "Company", which was one of the four
+     hand-drawn altitudes; the real bands are whatever cadences the workspace's
+     decisions declare, so there is nothing to hardcode it to. */
+  const lv = level || levelsLive()[0] || "";
+  return bandsLive().map((b) => ({
+    altitude: b.cadence,
+    subtitle: `${b.nodes.length} ${b.nodes.length === 1 ? "decision" : "decisions"}`,
+    owner: "",
+    cadence: b.cadence,
+    standing: b.cadence === lv,
+    bandBg: "var(--surface)",
+    bandBd: b.cadence === lv ? "var(--accent-bd)" : "var(--border)",
     bandRule:
-      b.altitude === level
-        ? "3px solid var(--accent)"
-        : "1px solid var(--border)",
-    bandShadow: b.altitude === level ? "0 0 0 3px var(--accent-bg)" : "none",
+      b.cadence === lv ? "3px solid var(--accent)" : "1px solid var(--border)",
+    bandShadow: b.cadence === lv ? "0 0 0 3px var(--accent-bg)" : "none",
     labelColor: "var(--ink)",
-    nodes: (b.nodes || []).map((n) => {
-      const real = n.data === "real";
-      const deferred = n.data === "deferred";
-      const owned = OWNED_NODES.includes(n.id);
-      const s = n.severity
-        ? SEV_STYLE[n.severity]
-        : real || (owned && !deferred)
-          ? SEV_STYLE.nominal
-          : null;
-      return {
-        ...n,
-        owned,
-        openableShown: owned && !!n.openable && !deferred,
-        dot: s ? s.dot : "transparent",
-        dotBorder: s
-          ? "none"
-          : deferred
-            ? "2px dashed var(--border-3)"
-            : "2px solid var(--border-3)",
-        dotHalo: s ? `0 0 0 4px ${s.bg}, var(--shadow-sm)` : "none",
-        border:
-          owned && n.severity === "watchful"
-            ? "var(--caution-bd)"
-            : owned && n.severity === "critical"
-              ? "var(--neg-bd)"
-              : "var(--border)",
-        cardBg: deferred || !owned ? "var(--surface-2)" : "var(--surface)",
-        shadow: owned && !deferred ? "var(--shadow-md)" : "var(--shadow-sm)",
-        nameFg: deferred || !owned ? "var(--ink-2)" : "var(--ink)",
-        goalFg: "var(--ink-2)",
-        pending: !real && !deferred,
-        family: n.family || "",
-      };
-    }),
+
+    /* The prototype drew "this band feeds the one above" connectors and marked
+       whole bands deferred. Neither is in the model: context graphs are
+       independent decisions and the service declares no relationship between
+       them, so the connectors are not drawn rather than being invented. */
+    feedsUp: undefined as string[] | undefined,
+    deferred: false,
+    nodes: b.nodes.map((n) => ({
+      id: n.workflow ?? n.id,
+      name: n.name,
+      goal: n.goalValue ? `${n.goal} = ${n.goalValue}` : n.goal,
+      owner: n.owner,
+      family: "",
+      openable: n.openable,
+      owned: n.openable,
+      openableShown: n.openable,
+      dot: n.openable ? SEV_STYLE.nominal.dot : "transparent",
+      dotBorder: n.openable ? "none" : "2px solid var(--border-3)",
+      dotHalo: n.openable ? `0 0 0 4px ${SEV_STYLE.nominal.bg}, var(--shadow-sm)` : "none",
+      border: "var(--border)",
+      cardBg: n.openable ? "var(--surface)" : "var(--surface-2)",
+      shadow: n.openable ? "var(--shadow-md)" : "var(--shadow-sm)",
+      nameFg: n.openable ? "var(--ink)" : "var(--ink-2)",
+      goalFg: "var(--ink-2)",
+      pending: !n.openable,
+      severity: null as Severity | null,
+      data: "real" as const,
+      slices: n.slices,
+    })),
   }));
 }
 
 export function deriveLevels(level: string) {
-  return LEVELS.map((n) => ({
+  const levels = levelsLive();
+  const lv = level || levels[0] || "";
+  return levels.map((n) => ({
     name: n,
-    dot: n === level ? "var(--pos-dot)" : "transparent",
-    bg: n === level ? "var(--fill)" : "transparent",
+    dot: n === lv ? "var(--pos-dot)" : "transparent",
+    bg: n === lv ? "var(--fill)" : "transparent",
     fg: "var(--ink)",
-    weight: n === level ? "600" : "500",
+    weight: n === lv ? "600" : "500",
   }));
 }
 
 /* ---------- surface ---------- */
 
-export function deriveGuardrails() {
-  return GUARDRAILS.map((g) => {
+export function deriveGuardrails(wf: Workflow = "revenue") {
+  return guardrailsFor(wf).map((g) => {
     const s = SEV_STYLE[g.sev];
     return {
       ...g,
@@ -377,50 +420,52 @@ export function deriveBridge(
   return { bars, conns };
 }
 
-/** The live surface's bridge: this period's opening -> movers -> closing. */
-export function deriveSurfaceBridge() {
-  return deriveBridge(BRIDGE);
+/**
+ * The live surface's bridge: this period's opening -> movers -> closing.
+ *
+ * Empty for a space whose drivers are not movers of its goal — see
+ * `adaptBridge`. The Surface renders nothing rather than an empty frame.
+ */
+export function deriveSurfaceBridge(wf: Workflow = "revenue") {
+  return deriveBridge(bridgeFor(wf));
 }
 
 /**
  * The review's bridge reads one level up: not the movers themselves but how
  * *net-new* changed, so the bars are deltas against the prior period.
+ *
+ * That needs two periods, and a context graph carries exactly one — the window
+ * it was finalized for. Answering it means a `delta` atom against the
+ * warehouse, so it is empty until a skill run can reach ClickHouse.
  */
-export function deriveReviewBridge() {
-  return deriveBridge(REVIEW_BRIDGE);
+export function deriveReviewBridge(): ReturnType<typeof deriveBridge> {
+  return deriveBridge([]);
 }
 
 /**
- * Each mover's segment composition. The stacked bar answers "who did this
- * move?" — and over-indexing against the 40% share of book is the finding.
+ * The legend beside a composition bar.
+ *
+ * Its entries used to be SMB / Mid-market / Enterprise — the members of one
+ * dimension of one workspace, written into the app. They are whatever the
+ * graph's primary slice actually contains, and there are only three fills, so
+ * the legend shows the first three members and nothing when the composition
+ * itself is empty.
  */
-export function deriveSegComposition() {
-  return SEG_COMPOSITION.map((s) => ({
-    ...s,
-    parts: [
-      { w: `${s.smb}%`, fill: SEGMENT_MARK[0] },
-      { w: `${s.mid}%`, fill: SEGMENT_MARK[1] },
-      { w: `${s.ent}%`, fill: SEGMENT_MARK[2] },
-    ],
-    sub: `SMB ${s.smb}% · Mid ${s.mid}% · Ent ${s.ent}%`,
-  }));
+export function deriveSegmentLegend(wf: Workflow = "revenue") {
+  return sliceMembersFor(wf)
+    .slice(0, SEGMENT_MARK.length)
+    .map((label, i) => ({ label, fill: SEGMENT_MARK[i] }));
 }
 
-export const SEGMENT_LEGEND = [
-  { label: "SMB", fill: SEGMENT_MARK[0] },
-  { label: "Mid-market", fill: SEGMENT_MARK[1] },
-  { label: "Enterprise", fill: SEGMENT_MARK[2] },
-];
-
-/** Kept for the record: the movers as a flat list, which no screen draws now. */
-export function movementList() {
-  return MOVEMENTS;
+/** The movers as a flat list, which no screen draws now. */
+export function movementList(): Movement[] {
+  return [];
 }
 
 /* ---------- activation workflow ---------- */
 
-export function deriveActGuardrails() {
-  return ACT_GUARDRAILS.map((g) => {
+export function deriveActGuardrails(wf: Workflow = "activation") {
+  return guardrailsFor(wf).map((g) => {
     const s = SEV_STYLE[g.sev];
     return {
       ...g,
@@ -461,12 +506,21 @@ function mapFunnel(tracks: FunnelTrack[], lens: "level" | "delta") {
   }));
 }
 
-export function deriveActFunnel() {
-  return mapFunnel(ACT_FUNNEL, "level");
+export function deriveActFunnel(wf: Workflow = "activation") {
+  return mapFunnel(funnelFor(wf), "level");
 }
 
+/**
+ * The same funnel re-lensed to deltas — the analyst voice reads change, not
+ * level.
+ *
+ * A context graph carries one window, so a delta needs a second period from the
+ * warehouse. Empty until a skill run can reach it.
+ */
 export function deriveActReviewFunnel() {
-  return mapFunnel(ACT_REVIEW_FUNNEL, "delta").map((t) => ({
+  /* A context graph carries one window, so a delta lens needs a second period
+     from the warehouse. */
+  return mapFunnel([], "delta").map((t) => ({
     ...t,
     steps: t.steps.map((sp) => {
       const d = DELTA_STYLE[sp.deltaKind ?? "held"];
@@ -476,7 +530,10 @@ export function deriveActReviewFunnel() {
 }
 
 export function deriveActWorklist() {
-  return ACT_WORKLIST.map((w) => {
+  /* The funnel atom's `stalled` reading — which entities reached stage N but
+     not N+1. A per-entity query the graph's stored aggregates cannot answer. */
+  const stuck: ActWorklistItem[] = [];
+  return stuck.map((w) => {
     const s = SEV_STYLE[w.sev];
     return {
       ...w,
@@ -504,6 +561,30 @@ const SEV_RANK: Record<Severity, number> = {
 };
 
 /**
+ * Why the worklist is empty — and it is always empty today.
+ *
+ * The act slot is built from per-entity risk signals (`usage_drop`, `seat_limit`,
+ * `renewal_soon`) and a `value_at_risk` per entity. The warehouse has entities
+ * and none of those signals, and the mirror exposes no entity route at all, so
+ * `list` below is structurally empty rather than emptied by a query — see the
+ * same gap documented in lib/facts/revenue.ts.
+ *
+ * This distinction is the whole point of the constant. The surface used to render
+ * "Nothing needs you today. You're all caught up." off `list.length === 0`,
+ * which is the app asserting a fact about the business it had never checked —
+ * and asserting it on the one slot a reader would act on. "We looked and found
+ * nothing" and "we cannot look" are different sentences and only one of them is
+ * true.
+ *
+ * When signals are modelled, set this to null and the assessed empty state is
+ * the correct one again.
+ */
+const WORKLIST_UNASSESSABLE =
+  "This workspace models no per-entity risk signals — no usage drop, seat limit or " +
+  "renewal date, and no value at risk — so nothing has been assessed. This is not " +
+  "the same as nothing needing attention.";
+
+/**
  * `steady` is the resting state: nothing needs attention this period, so the
  * worklist reads as an empty state rather than an empty list.
  */
@@ -512,7 +593,7 @@ export function deriveWorklist(
   menuFor: string | null,
   steady = false,
 ) {
-  const list = WORKLIST.slice();
+  const list: WorklistItem[] = [];
   if (IS_COPILOT) list.sort((a, b) => SEV_RANK[a.sev] - SEV_RANK[b.sev]);
   else list.sort((a, b) => a.name.localeCompare(b.name));
 
@@ -555,12 +636,24 @@ export function deriveWorklist(
     worklist: shown,
     openCount: steady ? 0 : worklist.filter((w) => w.actionable).length,
     hasWork: shown.length > 0,
-    worklistEmpty: shown.length === 0,
+
+    /* Split in two, because an empty list has two very different causes. The
+       `steady` demo state IS an assessed calm — that is what the button is for —
+       so it keeps the reassuring empty state; the default does not. */
+    worklistEmpty: shown.length === 0 && (steady || !WORKLIST_UNASSESSABLE),
+    worklistUnassessed:
+      shown.length === 0 && !steady ? WORKLIST_UNASSESSABLE : null,
   };
 }
 
-export function deriveModelCells() {
-  return MODEL_CELLS.map((c) => ({ ...c, span: c.span || "auto" }));
+/**
+ * The Model view: the decision exactly as the context graph states it.
+ *
+ * Every cell is read off the graph, which is why this now answers for both
+ * workflows rather than being written up for Revenue only.
+ */
+export function deriveModelCells(wf: Workflow = "revenue") {
+  return modelCellsFor(wf).map((c) => ({ ...c, span: c.span || "auto" }));
 }
 
 /* ---------- deepening panel ---------- */
@@ -575,8 +668,8 @@ export function deriveModelCells() {
  * block gets its own DEEPEN entry it stops using this path entirely.
  */
 const UNWRITTEN_BLURB =
-  "Nothing is written up for this block yet — its questions arrive with its recipe. " +
-  "Ask about the goal or the churn line to see what a written block does.";
+  "No deepening questions are available — they come from the skills the service declares, " +
+  "and none could be read.";
 
 const DEEPEN_BLURB =
   "A chip is a pre-written question — answers are scoped to this block and disappear when you close.";
@@ -585,14 +678,23 @@ export function deriveDeepen(
   selectedBlock: string | null,
   fallbackTitle: string | null = null,
 ) {
-  const block = selectedBlock ? DEEPEN[selectedBlock] : undefined;
+  const questions = deepenLive();
   return {
-    title: block ? block.title : (fallbackTitle ?? "This block"),
-    written: !!block,
-    blurb: block ? DEEPEN_BLURB : UNWRITTEN_BLURB,
-    chips: (block ? block.chips : []).map((c) => ({
-      ...c,
-      dot: c.sev ? SEV_STYLE[c.sev].dot : "var(--border-3)",
+    title: fallbackTitle ?? selectedBlock ?? "This block",
+    written: questions.length > 0,
+    blurb: questions.length ? DEEPEN_BLURB : UNWRITTEN_BLURB,
+    chips: questions.map((q) => ({
+      q: q.q,
+      /* The raw insight_type, so clicking the chip can actually run the atom.
+         The `atom` field beside it is the spaced-out display form and resolves
+         to nothing. */
+      atomType: q.atomType,
+      /* A question the service declares unanswerable is still offered, gated,
+         carrying its own reason — a known gap beats an invisible one. */
+      gated: q.gatedReason !== null,
+      reason: q.gatedReason,
+      sev: undefined as Severity | undefined,
+      dot: q.gatedReason ? "var(--border-3)" : SEV_STYLE.nominal.dot,
       bg: "var(--surface)",
       bd: "var(--border)",
     })),
@@ -601,8 +703,20 @@ export function deriveDeepen(
 
 /* ---------- review thread ---------- */
 
+/**
+ * A review thread's numbered lines.
+ *
+ * A review is a skill run — six steps, each a warehouse query — so these rows
+ * are the one part of the app that genuinely cannot come from the graph's
+ * stored figures. `run_skill` answers them the moment ClickHouse is reachable;
+ * until then the thread renders its frame and its empty state.
+ */
 export function deriveReviewRows(reveal: number) {
-  return REVIEW_LINES.map((r, i) => {
+  /* A review is a skill run — six steps, each a warehouse query — so these
+     rows are the one part of the app that cannot come from the graph's stored
+     figures. `run_skill` answers them the moment ClickHouse is reachable. */
+  const lines: ReviewLine[] = [];
+  return lines.map((r, i) => {
     const churn = r.kind === "churn";
     const read = r.kind === "read";
     const foot = r.kind === "footnote";
@@ -634,8 +748,17 @@ export function deriveReviewRows(reveal: number) {
 
 /* ---------- focus thread ---------- */
 
+/**
+ * A focus thread's rows — one slice's share of the whole book.
+ *
+ * Same reason as the review rows: this is a `contributor` / `dimension_
+ * decomposition` read over a dimension, which is a warehouse query.
+ */
 export function deriveFocusRows(reveal: number) {
-  return FOCUS_LINES.map((f, i) => {
+  /* Same reason as the review rows: a focus thread is a `contributor` /
+     `dimension_decomposition` read over a slice, which is a warehouse query. */
+  const lines: FocusLine[] = [];
+  return lines.map((f, i) => {
     const churn = f.kind === "churn";
     const read = f.kind === "read";
     const foot = f.kind === "footnote";
@@ -666,7 +789,11 @@ export function deriveFocusRows(reveal: number) {
   });
 }
 
-export const churnAccounts = CHURN_ACCOUNTS;
+/**
+ * The accounts behind the churn line. A `ranking` read over accounts, so it
+ * needs the warehouse.
+ */
+export const churnAccounts: string[] = [];
 
 /** A thread is still assembling while its rows have not all revealed. */
 export function isThreadBuilding(
@@ -674,11 +801,14 @@ export function isThreadBuilding(
   reveal: number,
   wf: Workflow = "revenue",
 ): boolean {
+  /* A thread's length is its recipe's length — the number of beats the skill
+     declares — rather than a fixture's row count. */
   if (view === "review")
     return (
-      reveal < (wf === "activation" ? ACT_REVIEW_CARDS : REVIEW_LINES.length)
+      reveal <
+      (wf === "activation" ? ACT_REVIEW_CARDS : planBeatsLive("review", wf).length)
     );
-  if (view === "focus") return reveal < FOCUS_LINES.length;
+  if (view === "focus") return reveal < planBeatsLive("focus", wf).length;
   return false;
 }
 
@@ -697,13 +827,10 @@ function existingRevenueReview(
     (t) => t.kind === "review" && t.wf === "revenue",
   );
   if (mine) return mine.title;
-  if (firstRun) return null;
-  for (const g of SAVED) {
-    const hit = g.items.find(
-      (i) => i.kind === "review" && /review/i.test(i.title),
-    );
-    if (hit) return hit.title;
-  }
+  /* Nothing else can hold one: there is no thread-persistence backend, so the
+     only reviews that exist are the ones built in this session. `firstRun`
+     stays in the signature because the caller's meaning is unchanged. */
+  void firstRun;
   return null;
 }
 
@@ -711,6 +838,7 @@ export function derivePlan(st: {
   plan: Plan | null;
   planBeats: PlanBeat[];
   beatPicker: boolean;
+  beatPickerAll: boolean;
   planScope: PlanScope | null;
   planTitleOverride: string | null;
   dedupDismissed: boolean;
@@ -725,8 +853,13 @@ export function derivePlan(st: {
   const sc = st.planScope ?? ({} as Partial<PlanScope>);
   const wf: Workflow = plan?.wf ?? "revenue";
 
-  const resolveBeats = (plan ? resolveBeatsFor(plan.kind, wf) : []).map(
-    (b, i) => {
+  /* The narration Arka speaks while it resolves a plan. Each beat names a
+     step of the recipe it is about to run, so it is read off the recipe rather
+     than written separately — in the prototype these were two lists and could
+     disagree about what the plan does. */
+  const resolveBeats = (plan ? planBeatsLive(plan.kind, wf) : [])
+    .map((b) => ({ t: b.q, r: b.builds }))
+    .map((b, i) => {
       const done = i < st.resolveIdx;
       const active = i === st.resolveIdx;
       return {
@@ -753,7 +886,7 @@ export function derivePlan(st: {
     },
   );
 
-  const tags = modelTagsFor(wf);
+  const tags = modelTagsForLive(wf);
   const modelGroups = [
     { lab: "metrics", tags: tags.metrics },
     { lab: "ways to slice", tags: tags.slices },
@@ -781,9 +914,20 @@ export function derivePlan(st: {
     downFg: i === st.planBeats.length - 1 ? "var(--border-3)" : "var(--ink-2)",
   }));
 
-  const addablePool = (ADDABLE_BEATS[wf] ?? []).filter(
+  /* `＋ add a beat` offers what this workflow's graph can actually feed, minus
+     whatever the plan already carries.
+     
+     SHOWN FIVE AT A TIME. The afforded list runs to a dozen or more, which reads
+     as a catalogue to browse rather than a decision to make. The rest stay one
+     click away rather than being cut: a beat the service can run and the picker
+     refuses to name is a capability that has quietly disappeared, and the count
+     is stated so the hiding is visible. */
+  const addablePool = addableBeatsLive(wf).filter(
     (p) => !st.planBeats.some((b) => b.q === p.q),
   );
+  const ADDABLE_SHOWN = 5;
+  const addableShown = st.beatPickerAll ? addablePool : addablePool.slice(0, ADDABLE_SHOWN);
+  const addableHidden = addablePool.length - addableShown.length;
 
   const base = {
     open: !!plan,
@@ -795,7 +939,9 @@ export function derivePlan(st: {
         : "The plan — reorder, add, or run.",
     resolveBeats,
     beatRows,
-    addablePool,
+    addablePool: addableShown,
+    addableHidden,
+    addableMoreLabel: `▾ ${addableHidden} more this workflow can run`,
     hasAddable: addablePool.length > 0,
     beatPicker: st.beatPicker && addablePool.length > 0,
     modelGroups,
@@ -815,19 +961,19 @@ export function derivePlan(st: {
     };
   }
 
-  const periodWord = (sc.period || "this month vs last").split(" vs")[0];
+  const periodWord = (sc.period || "this period").split(" vs")[0];
   const subject = wf === "activation" ? "activation" : "revenue";
   const title =
     st.planTitleOverride ||
     (plan.kind === "focus"
-      ? `How SMB is doing — its share of the book ${periodWord}, what moved, what it keeps`
+      ? `How ${sliceMembersFor(wf)[0] ?? "this slice"} is doing — its share of the book ${periodWord}, what moved, what it keeps`
       : `How ${subject} did ${periodWord} — where we landed, what moved, what we kept, what’s different`);
 
   const chipBase: Array<{ k: string; v: string; label?: string }> =
     plan.kind === "focus"
       ? [
           { k: "workspace", v: sc.workspace ?? "", label: "workflow" },
-          { k: "segment", v: "SMB" },
+          { k: "segment", v: sliceMembersFor(wf)[0] ?? "" },
           { k: "period", v: sc.period ?? "" },
         ]
       : [
@@ -845,7 +991,7 @@ export function derivePlan(st: {
       label: c.label || c.k,
       menu,
       open: st.scopeMenu === c.k,
-      opts: c.k === "period" ? PERIODS : [],
+      opts: c.k === "period" ? periodsFor(wf) : [],
       cursor: menu ? "pointer" : "default",
     };
   });
@@ -869,7 +1015,9 @@ export function derivePlan(st: {
     dedupShow:
       plan.kind === "review" &&
       wf === "revenue" &&
-      sc.period === "this month vs last" &&
+      /* This used to also require the period to equal the literal
+         "this month vs last". The period is the graph's own window now, so
+         that comparison could never match and the banner never showed. */
       !st.dedupDismissed &&
       !!existingRevenueReview(st.builtThreads, st.firstRun),
     dedupTitle: existingRevenueReview(st.builtThreads, st.firstRun) ?? "",
@@ -923,9 +1071,14 @@ export function deriveSavedGroups(
         : "review") as IconType,
   }));
 
+  /* There is no thread-persistence backend, so the only saved threads are the
+     ones built in this session. The prototype seeded this list with sample
+     threads; a seeded thread is a claim that someone ran a report, which is
+     exactly the kind of fiction this sandbox removed. `newUser` still empties
+     it, since a new account has not built anything either. */
   const seeded: SavedGroup[] = newUser
-    ? SAVED.map((g) => ({ ...g, items: [] }))
-    : SAVED;
+    ? []
+    : [{ ws: "This workspace", here: true, items: [] }];
 
   const groups = seeded.map((g, gi) => ({
     ...g,
@@ -956,12 +1109,29 @@ export function deriveSavedGroups(
   return { groups: threadsEmpty ? [] : groups, threadsEmpty };
 }
 
+/**
+ * The new-thread picker, from the skills the service declares.
+ *
+ * The prototype listed nine thread types across three axes, most of them
+ * parked. The real list is what the service can actually run: a skill per
+ * entry, with `runnable` set only where Arka can open it as a thread.
+ */
 export function deriveThreadTypes() {
-  return THREAD_TYPES.map((g) => ({
-    ...g,
-    items: g.items.map((i) => ({
-      ...i,
-      cursor: i.parked ? "not-allowed" : "pointer",
-    })),
-  }));
+  const skills = skillsLive();
+  if (!skills.length) return [];
+  return [
+    {
+      group: "Skills",
+      items: skills.map((sk) => ({
+        label: sk.name,
+        kind: (sk.runnable ?? "") as "review" | "focus" | "",
+        sub: sk.axis,
+        parked: !sk.runnable,
+        /* A parked entry is shown but not selectable — the service declares it,
+           Arka just cannot open it as a thread yet. */
+        cursor: sk.runnable ? "pointer" : "default",
+        param: sk.name,
+      })),
+    },
+  ];
 }

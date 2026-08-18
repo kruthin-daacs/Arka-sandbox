@@ -3,26 +3,28 @@
 import { s } from "@/lib/css";
 import {
   IS_COPILOT,
-  SEGMENT_LEGEND,
+  deriveSegmentLegend,
   deriveActFunnel,
   deriveActGuardrails,
   deriveActWorklist,
   deriveBuild,
   deriveGuardrails,
   deriveModelCells,
-  deriveSegComposition,
   deriveSurfaceBridge,
   deriveWorkflowChrome,
   deriveWorklist,
 } from "@/lib/derive";
-import { DEFER } from "@/lib/data";
+import { DEFER, cadenceFor, goalFor, windowFor } from "@/lib/data";
 import { useApp } from "@/lib/store";
 import { Block } from "@/components/Block";
 import { BuildStatus } from "@/components/BuildStatus";
 import { Skeleton } from "@/components/Skeleton";
 import { Crafted } from "@/components/Crafted";
 import { FunnelTracks } from "@/components/FunnelTracks";
+import { ChartTypes, InsightChart } from "@/components/InsightChart";
 import { MovementBridge } from "@/components/MovementBridge";
+import { MoverComposition } from "@/components/MoverComposition";
+import { SdkGap } from "@/components/SdkGap";
 
 /**
  * Screen 2 — the live operating surface for one workflow. Two are written up:
@@ -152,8 +154,10 @@ function RevenueSurface() {
   const app = useApp();
   const guardrails = deriveGuardrails();
   const bridge = deriveSurfaceBridge();
-  const segComp = deriveSegComposition();
-  const { worklist, openCount, hasWork, worklistEmpty } = deriveWorklist(
+  const goal = goalFor("revenue");
+  const cadence = cadenceFor("revenue");
+  const win = windowFor("revenue");
+  const { worklist, openCount, hasWork, worklistEmpty, worklistUnassessed } = deriveWorklist(
     app.rows,
     app.menuFor,
     app.demoSteady,
@@ -200,16 +204,16 @@ function RevenueSurface() {
             <div
               style={s`font-size:19px;font-weight:700;letter-spacing:-.02em;line-height:1.25;margin-bottom:5px`}
             >
-              <Crafted>
-                Nothing needs you this month — every driver is within its normal
-                range.
-              </Crafted>
+              {/* The clause "— every driver is within its normal range" was
+                  dropped: whether a driver is in band is a judgement against a
+                  declared threshold, and this screen has not made it. That
+                  nothing is on the worklist is something it does know. */}
+              <Crafted>Nothing is on the worklist for this period.</Crafted>
             </div>
-            <div style={s`color:var(--ink-2);font-size:14px`}>
-              <Crafted delay={420}>
-                Recurring revenue is holding and retention is on its floor.
-              </Crafted>
-            </div>
+            {/* The second line here named specific business facts ("Recurring
+                revenue is holding and retention is on its floor") that nothing
+                computed. The line above it is a statement about the worklist
+                being empty, which this screen does know, so it stays. */}
           </Block>
         )}
 
@@ -227,35 +231,33 @@ function RevenueSurface() {
               style={s`display:flex;align-items:center;gap:8px;margin-bottom:7px`}
             >
               <span
-                style={s`width:9px;height:9px;border-radius:50%;background:var(--caution-dot)`}
+                style={s`width:9px;height:9px;border-radius:50%;background:var(--border-3)`}
               />
               <span
-                style={s`font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--caution);font-weight:600`}
+                style={s`font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-2);font-weight:600`}
               >
-                Needs a look
+                Not composed
               </span>
             </div>
-            {/* The read is composed, so it arrives composed — word by word,
-                with the caret at the edge of the sentence. */}
+            {/*
+              This block used to assert "Retention is dragging the month — NRR
+              98.3%, below the 100% floor" and "Churn ran +$0.07M vs last month,
+              concentrated in a few SMB accounts", with a caution dot to match.
+              Every part of that was written here rather than computed: the
+              figures, the attribution to SMB, and the judgement that retention
+              needs a look at all.
+
+              A read like it is what a skill run composes from its surface steps
+              — `runSkill` in lib/context/client.ts — which nothing calls yet. So
+              this says the read is missing instead of printing one, and the dot
+              is neutral because no source has judged this workflow.
+            */}
             <div
-              style={s`font-size:19px;font-weight:700;letter-spacing:-.02em;line-height:1.25;margin-bottom:5px`}
+              style={s`font-size:14px;color:var(--ink-2);line-height:1.5;margin-bottom:13px`}
             >
-              <Crafted>
-                Retention is dragging the month —{" "}
-                <span className="num">NRR 98.3%</span>, below the 100% floor.
-              </Crafted>
-            </div>
-            <div
-              style={s`color:var(--ink-2);font-size:14px;margin-bottom:13px`}
-            >
-              <Crafted delay={520}>
-                Churn ran{" "}
-                <span className="num" style={s`color:var(--neg)`}>
-                  +$0.07M
-                </span>{" "}
-                vs last month, concentrated in a few SMB accounts. Everything
-                else is pacing ahead.
-              </Crafted>
+              No composed read for this period yet. The reading comes from
+              running this workflow&apos;s skill over its window; the figures
+              below are the model&apos;s stored values, unread.
             </div>
             <button
               onClick={app.onOpenReview}
@@ -281,31 +283,73 @@ function RevenueSurface() {
                 <div
                   style={s`font-size:11px;letter-spacing:.14em;color:var(--ink-2);text-transform:uppercase;margin-bottom:6px`}
                 >
-                  Recurring revenue
+                  {goal ? goal.label : "Goal"}
                 </div>
-                <div style={s`display:flex;align-items:baseline;gap:14px`}>
-                  <span
-                    className="num"
-                    style={s`font-size:30px;font-weight:600;letter-spacing:-.02em`}
-                  >
-                    $4.98M
-                  </span>
-                  <span style={s`font-size:14px;color:var(--ink-2)`}>
-                    → ARR{" "}
-                    <span style={s`color:var(--ink);font-weight:600`}>
-                      $59.8M
+                {/* The prototype printed $4.98M, "→ ARR $59.8M" and
+                    "≈ 121K active paid seats × $41 ARPU" as literals. The goal
+                    is the model's to state; ARR and the seats × ARPU identity
+                    were derived figures no source here computes, so they are
+                    not restated as if they were. */}
+                {goal ? (
+                  <div style={s`display:flex;align-items:baseline;gap:14px`}>
+                    <span
+                      className="num"
+                      style={s`font-size:30px;font-weight:600;letter-spacing:-.02em`}
+                    >
+                      {goal.value}
                     </span>
-                  </span>
-                </div>
-                <div
-                  style={s`font-size:13px;color:var(--ink-2);margin-top:8px`}
-                >
-                  ≈ 121K active paid seats × $41 ARPU
-                </div>
+                    <span style={s`font-size:14px;color:var(--ink-2)`}>
+                      {goal.target !== null ? (
+                        <>
+                          target{" "}
+                          <span style={s`color:var(--ink);font-weight:600`}>
+                            {goal.target}
+                          </span>
+                        </>
+                      ) : (
+                        "no target declared"
+                      )}
+                    </span>
+                  </div>
+                ) : (
+                  <div style={s`font-size:14px;color:var(--ink-2)`}>
+                    No goal is declared for this workflow.
+                  </div>
+                )}
               </div>
             </div>
 
-            <div style={s`display:flex;gap:8px;flex-wrap:wrap;margin-top:15px`}>
+            {/* A real trend for the goal, from the SDK. Nothing in the
+                prototype showed movement over time — this is the first thing on
+                the surface that does, and it needs the warehouse rather than the
+                graph's single stored figure. */}
+            {goal && (
+              <div style={s`margin-top:14px`}>
+                <InsightChart
+                  type={ChartTypes.LINE}
+                  cadence={cadence}
+                anchorTo={win?.totime ?? null}
+                windowFrom={win?.fromtime ?? null}
+                  timeRange={180}
+                  height="150px"
+                  metrics={[
+                    {
+                      metricKey: goal.name,
+                      metricLabel: goal.label,
+                      ...(goal.unit ? { metricUnit: goal.unit } : {}),
+                    },
+                  ]}
+                />
+              </div>
+            )}
+
+            <div style={s`margin-top:15px`}>
+              <SdkGap
+                label="static stat, not a series"
+                reason="da-insight-sdk's BIGNUMBER requires a timeGrain and resolves its chart config asynchronously, even when data is passed in directly. A guardrail is a point-in-time figure read off the finalized context graph, not a time series, so it has no honest timeGrain to give — and turning a synchronous chip into an async card would add a loading state to a value that is already in hand."
+              />
+            </div>
+            <div style={s`display:flex;gap:8px;flex-wrap:wrap`}>
               {guardrails.map((g) => (
                 <div
                   key={g.id}
@@ -385,7 +429,7 @@ function RevenueSurface() {
                 <div
                   style={s`display:flex;gap:14px;flex-wrap:wrap;font-size:11px;color:var(--ink-2);margin-top:8px`}
                 >
-                  {SEGMENT_LEGEND.map((l) => (
+                  {deriveSegmentLegend(app.workflow).map((l) => (
                     <span
                       key={l.label}
                       style={s`display:flex;align-items:center;gap:5px`}
@@ -396,49 +440,16 @@ function RevenueSurface() {
                       {l.label}
                     </span>
                   ))}
-                  <span>· share of book: SMB 40%</span>
+                  {/* "· share of book: SMB 40%" was a literal. The legend
+                      itself is real — those are the primary slice's members as
+                      finalize persisted them — but each member's share of the
+                      book is a contributor read the graph does not store. */}
                 </div>
 
-                {/* who moved it — each mover's segment composition, so an
-                  over-indexed segment is visible without opening a Focus */}
-                <div
-                  style={s`display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-top:12px;padding-top:12px;border-top:1px solid var(--border-2)`}
-                >
-                  {segComp.map((c) => (
-                    <div key={c.k}>
-                      <div
-                        style={s`display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:5px`}
-                      >
-                        <span
-                          style={s`font-size:13px;font-weight:600;color:var(--ink-2)`}
-                        >
-                          {c.k}
-                        </span>
-                        <span
-                          style={s`font-size:11px;color:var(--ink-2);background:var(--fill);border:1px solid var(--border);border-radius:6px;padding:1px 6px`}
-                        >
-                          {c.lead}
-                        </span>
-                      </div>
-                      <div
-                        style={s`display:flex;height:8px;border-radius:3px;overflow:hidden;border:1px solid var(--border-2)`}
-                      >
-                        {c.parts.map((p, i) => (
-                          <span
-                            key={i}
-                            style={s`width:${p.w};background:${p.fill}`}
-                          />
-                        ))}
-                      </div>
-                      <div
-                        className="num"
-                        style={s`font-size:11px;color:var(--ink-2);margin-top:5px`}
-                      >
-                        {c.sub}
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                {/* who moved it — each mover's split across the primary
+                    dimension, so an over-indexed member is visible without
+                    opening a Focus. Was an empty grid: see MoverComposition. */}
+                <MoverComposition wf="revenue" />
               </>
             )}
           </Block>
@@ -473,6 +484,8 @@ function RevenueSurface() {
             </div>
           </div>
 
+          {/* An ASSESSED calm — the demo's resting state, and what the real one
+              will look like once risk signals exist. The tick is earned here. */}
           {worklistEmpty && (
             <div style={s`padding:24px 17px;text-align:center`}>
               <div
@@ -489,6 +502,28 @@ function RevenueSurface() {
                 style={s`font-size:13px;color:var(--ink-2);line-height:1.45`}
               >
                 You&apos;re all caught up.
+              </div>
+            </div>
+          )}
+
+          {/* NOT assessed. No tick, no green, no reassurance — this is a gap in
+              the model, and it reads as one. */}
+          {worklistUnassessed && (
+            <div style={s`padding:20px 17px`}>
+              <div
+                style={s`width:34px;height:34px;border-radius:50%;background:var(--fill);border:1px dashed var(--border-3);display:flex;align-items:center;justify-content:center;margin-bottom:10px;color:var(--ink-3);font-size:15px`}
+              >
+                ?
+              </div>
+              <div
+                style={s`font-size:13px;font-weight:700;color:var(--ink);margin-bottom:4px`}
+              >
+                Nothing to work from yet
+              </div>
+              <div
+                style={s`font-size:13px;color:var(--ink-2);line-height:1.5`}
+              >
+                {worklistUnassessed}
               </div>
             </div>
           )}
@@ -587,6 +622,9 @@ function ActivationSurface() {
   const funnel = deriveActFunnel();
   const worklist = deriveActWorklist();
   const build = deriveBuild("surface", "activation", app.reveal);
+  const goal = goalFor("activation");
+  const cadence = cadenceFor("activation");
+  const win = windowFor("activation");
 
   return (
     <div style={s`display:flex;flex-direction:column;gap:14px;max-width:920px`}>
@@ -608,22 +646,66 @@ function ActivationSurface() {
           <div
             style={s`font-size:11px;letter-spacing:.14em;color:var(--ink-2);text-transform:uppercase;margin-bottom:6px`}
           >
-            Activation rate
+            {goal ? goal.label : "Goal"}
           </div>
-          <div style={s`display:flex;align-items:baseline;gap:14px`}>
-            <span
-              className="num"
-              style={s`font-size:30px;font-weight:600;letter-spacing:-.02em`}
-            >
-              23.8%
-            </span>
-            <span style={s`font-size:14px;color:var(--ink-2)`}>
-              target{" "}
-              <span style={s`color:var(--ink);font-weight:600`}>26%</span>
-            </span>
-          </div>
+          {/* Was a literal 23.8% against a literal 26% target. The graph states
+              this rate, and states that no target is declared for it — so the
+              screen can no longer show it missing its target, because the model
+              never said there was one. */}
+          {goal ? (
+            <div style={s`display:flex;align-items:baseline;gap:14px`}>
+              <span
+                className="num"
+                style={s`font-size:30px;font-weight:600;letter-spacing:-.02em`}
+              >
+                {goal.value}
+              </span>
+              <span style={s`font-size:14px;color:var(--ink-2)`}>
+                {goal.target !== null ? (
+                  <>
+                    target{" "}
+                    <span style={s`color:var(--ink);font-weight:600`}>
+                      {goal.target}
+                    </span>
+                  </>
+                ) : (
+                  "no target declared"
+                )}
+              </span>
+            </div>
+          ) : (
+            <div style={s`font-size:14px;color:var(--ink-2)`}>
+              No goal is declared for this workflow.
+            </div>
+          )}
 
-          <div style={s`display:flex;gap:8px;flex-wrap:wrap;margin-top:15px`}>
+          {goal && (
+            <div style={s`margin-top:14px`}>
+              <InsightChart
+                type={ChartTypes.LINE}
+                cadence={cadence}
+                anchorTo={win?.totime ?? null}
+                windowFrom={win?.fromtime ?? null}
+                timeRange={180}
+                height="150px"
+                metrics={[
+                  {
+                    metricKey: goal.name,
+                    metricLabel: goal.label,
+                    ...(goal.unit ? { metricUnit: goal.unit } : {}),
+                  },
+                ]}
+              />
+            </div>
+          )}
+
+          <div style={s`margin-top:15px`}>
+            <SdkGap
+              label="static stat, not a series"
+              reason="da-insight-sdk's BIGNUMBER requires a timeGrain and resolves its chart config asynchronously, even when data is passed in directly. A guardrail is a point-in-time figure read off the finalized context graph, not a time series, so it has no honest timeGrain to give — and turning a synchronous chip into an async card would add a loading state to a value that is already in hand."
+            />
+          </div>
+          <div style={s`display:flex;gap:8px;flex-wrap:wrap`}>
             {guardrails.map((g) => (
               <div
                 key={g.label}
@@ -647,23 +729,13 @@ function ActivationSurface() {
             ))}
           </div>
 
-          <div
-            style={s`display:flex;gap:10px;align-items:flex-start;background:var(--caution-bg);border:1px solid var(--caution-bd);border-radius:10px;padding:10px 12px;margin-top:14px`}
-          >
-            <span
-              style={s`font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--caution);white-space:nowrap;padding-top:3px`}
-            >
-              watch
-            </span>
-            <span
-              style={s`font-size:13px;font-weight:600;color:var(--ink);line-height:1.4`}
-            >
-              <Crafted>
-                The Connect Data leak is self-serve, not product-wide —
-                sales-led clears the same stage.
-              </Crafted>
-            </span>
-          </div>
+          {/* A "watch" note claimed "The Connect Data leak is self-serve, not
+              product-wide — sales-led clears the same stage." It named a stage
+              this graph does not have (its self-serve stages are Dashboard
+              viewed → Integration connected → Workflow created → Team member
+              invited) and compared two tracks nothing had compared. Removed
+              rather than reworded: which step leaks worst, and whether it leaks
+              on one track or both, is a comparison the model has to make. */}
         </Block>
       )}
 
@@ -700,10 +772,10 @@ function ActivationSurface() {
             >
               Stuck accounts
             </span>
-            <span style={s`font-size:13px;color:var(--ink-2)`}>
-              {" "}
-              · self-serve, Connect Data
-            </span>
+            {/* Was "· self-serve, Connect Data" — a track and a stage name
+                written in. Which accounts are stuck, on which step, is the
+                stalled-census atom's answer, and `deriveActWorklist` is empty
+                until it runs. */}
           </div>
           {worklist.map((w) => (
             <div

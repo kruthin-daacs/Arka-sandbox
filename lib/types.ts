@@ -9,6 +9,26 @@ export type Severity = "nominal" | "watchful" | "critical";
  */
 export type Workflow = "revenue" | "activation";
 
+/**
+ * The workflows this product actually offers.
+ *
+ * Narrower than `Workflow` on purpose. The workspace models two spaces, but the
+ * flow is Revenue end to end — the goal, the movers, the bridge, the judgment
+ * skill and the recipe are all revenue's, and Activation was the half-built
+ * neighbour that kept turning up in revenue's clothing (its skill answering
+ * revenue's plan, its questions in revenue's deepen panel).
+ *
+ * Kept as a list rather than deleting the `activation` member, because the
+ * activation graph is real, its screen still works, and re-offering it is this
+ * one line — whereas ripping the union down to a single value would delete
+ * working code to express a product decision that may not be permanent.
+ *
+ * Everything downstream reads this: which Atlas nodes open, which `?w=` values
+ * are honoured, which workflows get a plan recipe, and which appear in the
+ * assistant's scope.
+ */
+export const RUNNABLE_WORKFLOWS: Workflow[] = ["revenue"];
+
 /* ---------- atlas ---------- */
 
 export interface AtlasNode {
@@ -73,14 +93,6 @@ export interface BridgeStep {
 }
 
 /** A mover's segment composition — share of that mover, plus which segment leads it. */
-export interface SegComposition {
-  k: string;
-  lead: string;
-  smb: number;
-  mid: number;
-  ent: number;
-}
-
 /* ---------- activation workflow ---------- */
 
 export interface ActGuardrail {

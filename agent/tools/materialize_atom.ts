@@ -1,0 +1,36 @@
+import { defineTool } from "eve/tools";
+import { z } from "zod";
+
+import { resolveAtomId } from "@/lib/context/atoms.ts";
+import { isFailure, materializeAtom } from "@/lib/context/client.ts";
+import { isInProgress } from "@/lib/context/types.ts";
+
+export default defineTool({
+  description:
+    "Compute an atomic insight AND persist it as a retrievable instance. Identical to query_atom except the result is saved and gets an instance_id. This WRITES — only use it when the user asks to save, pin or promote an answer, not to look something up.",
+  inputSchema: z.object({
+    insight_type: z.string().optional().describe("e.g. 'summary', 'delta', 'contributor'."),
+    atom_id: z.string().optional().describe("Exact catalogue id, e.g. 'A1'. Overrides insight_type."),
+    fromtime: z.string().describe("ISO date, start of the window."),
+    totime: z.string().describe("ISO date, end of the window."),
+    metric_name: z.string().optional(),
+    metrics: z.array(z.string()).optional(),
+    dimension: z.string().optional(),
+    timegrain: z.string().optional().describe("'day' | 'week' | 'month'. Defaults to month."),
+  }),
+  async execute({ insight_type, atom_id, ...q }) {
+    const id = atom_id ?? (insight_type ? await resolveAtomId(insight_type) : null);
+    if (!id) {
+      return {
+        error: insight_type
+          ? `no atom in the catalogue answers "${insight_type}"`
+          : "give either insight_type or atom_id",
+      };
+    }
+
+    const result = await materializeAtom(id, q);
+    if (isFailure(result)) return { error: result.error, hint: result.hint };
+    if (isInProgress(result)) return { atom_id: id, pending: true, error: result.message };
+    return result;
+  },
+});

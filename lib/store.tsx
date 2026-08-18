@@ -13,14 +13,21 @@ import {
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import {
-  ADDABLE_BEATS,
-  DEEPEN,
-  SKILL_MAP,
+  addableBeatsLive,
   buildBeatsFor,
-  planBeatsFor,
-  resolveBeatsFor,
+  cadenceFor,
+  funnelMetricsFor,
+  goalFor,
+  graphIdFor,
+  planBeatsLive,
+  setLive,
+  skillForKind,
+  windowFor,
 } from "./data";
 import { deriveWorkflowChrome, isWorkflow } from "./derive";
+import { askAtom, cadenceToGrain, summarizeAtom } from "./skill/atoms";
+import { runSkillViaApi, type SkillStep } from "./skill/run";
+import type { ContextPayload } from "./context/compose";
 import type {
   BuiltThread,
   Plan,
@@ -76,6 +83,8 @@ interface AppState {
       live beside the plan rather than being re-derived from the recipe. */
   planBeats: PlanBeat[];
   beatPicker: boolean;
+  /** True once "N more" is clicked — the picker shows five until then. */
+  beatPickerAll: boolean;
   firstRunAtlas: boolean;
 
   /**
@@ -117,6 +126,37 @@ interface AppState {
    */
   reveal: number;
   accountMenu: boolean;
+  assistantOpen: boolean;
+
+  /**
+   * The live skill run behind the thread on screen.
+   *
+   * A thread used to be pure animation: `startBuild` counted a `setInterval` over
+   * beat labels and nothing was ever executed, so every "what does it mean" was
+   * an empty state. This holds the actual run — the reveal still paces how the
+   * cards appear, but the READING comes from here.
+   *
+   * `key` is `kind:workflow`, so a run is not re-fetched when the same thread is
+   * revisited and a stale run cannot be shown against the wrong workflow.
+   */
+  /**
+   * The beat order a plan was confirmed in, keyed `kind:workflow`.
+   *
+   * Kept beside the run rather than on the BuiltThread because the render needs
+   * it whether the thread was just built or re-opened from the rail, and a thread
+   * reached by URL has no plan behind it at all — an absent key is that case, and
+   * the recipe's own order is the right answer for it.
+   */
+  beatOrder: Record<string, string[]>;
+  skillRun: {
+    key: string;
+    status: "running" | "done" | "error";
+    steps: SkillStep[];
+    /** Why the run produced nothing — a failure, or no skill declared. */
+    error: string | null;
+    /** The service's own guidance for the failure, when it offers any. */
+    hint?: string;
+  } | null;
 
   /* Demo toggles for the two resting states, driven from the annotation strip. */
   demoEmpty: boolean;
@@ -126,6 +166,7 @@ interface AppState {
 const INITIAL: AppState = {
   planBeats: [],
   beatPicker: false,
+  beatPickerAll: false,
   firstRunAtlas: false,
   firstRun: false,
   surfaceGuide: false,
@@ -138,7 +179,7 @@ const INITIAL: AppState = {
   menuFor: null,
   plan: null,
   focusReturn: "review",
-  level: "Company",
+  level: "",
   levelMenu: false,
   viewsOpen: true,
   newPickerOpen: false,
@@ -153,6 +194,9 @@ const INITIAL: AppState = {
   planSettled: false,
   reveal: 0,
   accountMenu: false,
+  assistantOpen: false,
+  beatOrder: {},
+  skillRun: null,
   demoEmpty: false,
   demoSteady: false,
 };
@@ -178,6 +222,7 @@ interface Store extends AppState {
 
   stop: (e: { stopPropagation: () => void }) => void;
   onToggleAccount: (e?: { stopPropagation: () => void }) => void;
+  onToggleAssistant: () => void;
 
   onOpenNode: (id: string) => void;
   onGotoAtlas: () => void;
@@ -188,7 +233,8 @@ interface Store extends AppState {
   onDismissGuide: () => void;
   onSelectBlock: (block: string, title?: string) => void;
   onCloseDeepen: () => void;
-  onAskChip: (q: string) => void;
+  /** `atomType` is the chip's raw insight_type; null when the service gates it. */
+  onAskChip: (q: string, atomType: string | null) => void;
   onPromote: () => void;
   onRowAct: (id: string) => void;
   onToggleMenu: (id: string) => void;
@@ -207,6 +253,8 @@ interface Store extends AppState {
   onBeatDown: (i: number) => void;
   onBeatRemove: (i: number) => void;
   onToggleBeatPicker: (e?: { stopPropagation: () => void }) => void;
+  /** Reveal the beats the five-at-a-time cap is holding back. */
+  onShowAllBeats: (e?: { stopPropagation: () => void }) => void;
   onAddBeat: (q: string) => void;
 
   onDismissToast: () => void;
@@ -274,7 +322,26 @@ function prefersReducedMotion(): boolean {
   }
 }
 
-export function AppProvider({ children }: { children: ReactNode }) {
+export function AppProvider({
+  children,
+  payload = null,
+}: {
+  children: ReactNode;
+  /**
+   * What the intelligence layer answered, fetched once by the server layout.
+   *
+   * Applied in the render body rather than in an effect, and deliberately so:
+   * an effect would run only after hydration, so the server would render the
+   * recorded fixtures, the client would then swap in live figures, and React
+   * would report a hydration mismatch on every screen that shows a number.
+   * Setting it here means both renders read the same values. See the note on
+   * `setLive` in lib/data.ts for why module state is the right home for
+   * this while Arka is single-tenant.
+   */
+  payload?: ContextPayload | null;
+}) {
+  setLive(payload);
+
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -357,7 +424,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     (kind: ThreadKind, wf: Workflow) => {
       if (settleT.current) clearTimeout(settleT.current);
       if (resIv.current) clearInterval(resIv.current);
-      const beats = resolveBeatsFor(kind, wf);
+      /* The resolve narration is the recipe's own beats — see derivePlan. */
+      const beats = planBeatsLive(kind, wf);
       if (prefersReducedMotion()) {
         setState({ resolveIdx: beats.length, planSettled: true });
         return;
@@ -453,6 +521,70 @@ export function AppProvider({ children }: { children: ReactNode }) {
     startBuild(view, workflow);
   }, [view, workflow, startBuild]);
 
+  /**
+   * Opening a thread RUNS its skill.
+   *
+   * Deliberately a separate effect from `startBuild`, and deliberately keyed the
+   * same way. The reveal is presentation — how fast the cards appear — while this
+   * is the actual work, and they must not be entangled: a run that takes longer
+   * than the animation should not stall the screen, and a screen that has already
+   * animated should not re-run the skill.
+   *
+   * Surfaces are excluded. A surface is read from the graph's stored figures, not
+   * produced by a run; only a thread is a skill.
+   */
+  useEffect(() => {
+    if (view !== "review" && view !== "focus") return;
+
+    const kind: ThreadKind = view === "focus" ? "focus" : "review";
+    const key = `${kind}:${workflow}`;
+    const skill = skillForKind(kind, workflow);
+    const graphId = graphIdFor(workflow);
+
+    /* Focus has no declared skill in the service's library, and a workflow with
+       no finalized graph has nothing to run against. Both are real states, and
+       saying which one it is beats a spinner that never resolves. */
+    if (!skill || !graphId) {
+      setState({
+        skillRun: {
+          key,
+          status: "error",
+          steps: [],
+          error: !skill
+            ? `The service declares no skill for a ${kind} thread, so there is no reading to run. Its cards show the graph's stored figures.`
+            : `${workflow} has no finalized context graph, so no skill can be run against it.`,
+        },
+      });
+      return;
+    }
+
+    let live = true;
+    setState({ skillRun: { key, status: "running", steps: [], error: null } });
+
+    const win = windowFor(workflow);
+    void runSkillViaApi({
+      skill,
+      contextGraphId: graphId,
+      ...(win?.fromtime ? { fromtime: win.fromtime } : {}),
+      ...(win?.totime ? { totime: win.totime } : {}),
+    }).then((result) => {
+      if (!live) return;
+      setState({
+        skillRun: {
+          key,
+          status: result.error ? "error" : "done",
+          steps: result.steps,
+          error: result.error,
+          ...(result.hint ? { hint: result.hint } : {}),
+        },
+      });
+    });
+
+    return () => {
+      live = false;
+    };
+  }, [view, workflow, setState]);
+
   const openPlan = useCallback(
     (kind: ThreadKind, type: string, label: string) => {
       /* A Focus is always a slice of the book, so it stays in Revenue; every
@@ -470,8 +602,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
           : { workspace: chrome.name, period: chrome.period, forWhom: "you" };
       setState({
         plan: { kind, type, label, wf },
-        planBeats: planBeatsFor(kind, wf),
+        planBeats: planBeatsLive(kind, wf),
         beatPicker: false,
+        beatPickerAll: false,
         planScope: scope,
         dedupDismissed: false,
 
@@ -516,6 +649,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (e) e.stopPropagation();
         setState((s) => ({ accountMenu: !s.accountMenu }));
       },
+      onToggleAssistant: () =>
+        setState((s) => ({ assistantOpen: !s.assistantOpen })),
 
       onOpenNode: (id) => {
         /* Only the two written-up workflows open; the rest of the map is
@@ -570,17 +705,90 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }),
       onCloseDeepen: () =>
         setState({ selectedBlock: null, blockTitle: null, deepAnswer: null }),
-      onAskChip: (q) => {
-        const block = state.selectedBlock;
-        const a = (block && DEEPEN[block]?.answers[q]) || "";
-        setState({ deepAnswer: a });
+      /**
+       * Asking a deepening question — a real atom against the context graph.
+       *
+       * The prototype answered from a written lookup of question -> prose. That
+       * was then replaced by a sentence saying the warehouse was unreachable,
+       * which outlived its truth: the warehouse is reachable, so the question is
+       * now actually computed.
+       *
+       * The subject is the workflow's GOAL metric. A block-specific subject would
+       * be better — asking about the drivers block should ask about a driver —
+       * but the deepening questions come from the skill's `deepening`-tier steps,
+       * which are declared per skill and not per block, so there is nothing to
+       * key a per-block metric off yet. Named here rather than guessed silently.
+       */
+      onAskChip: (q, atomType) => {
+        const win = windowFor(workflow);
+        const goal = goalFor(workflow);
+
+        if (!atomType) {
+          setState({
+            deepAnswer: `“${q}” is declared unanswerable by the service — it has no atom wired up.`,
+          });
+          return;
+        }
+        if (!win || !goal) {
+          setState({
+            deepAnswer: !win
+              ? `${workflow} declares no window, so there is no period to compute “${q}” over.`
+              : `${workflow} declares no goal metric, so “${q}” has no subject to ask about.`,
+          });
+          return;
+        }
+
+        /* A funnel atom takes the ordered stage metrics instead of a single
+           metric, and 400s if given `metric_name` — it is the one atom whose
+           subject is a sequence rather than a number. */
+        const stages = atomType === "funnel" ? funnelMetricsFor(workflow) : [];
+        if (atomType === "funnel" && stages.length === 0) {
+          setState({
+            deepAnswer: `“${q}” reads a funnel, and ${workflow} declares none on its context graph.`,
+          });
+          return;
+        }
+
+        setState({ deepAnswer: `Running ${atomType.replace(/_/g, " ")}…` });
+        void askAtom({
+          insightType: atomType,
+          ...(stages.length ? { metrics: stages } : { metric_name: goal.name }),
+          timegrain: cadenceToGrain(cadenceFor(workflow)),
+          fromtime: win.fromtime,
+          totime: win.totime,
+        }).then((result) => setState({ deepAnswer: summarizeAtom(result) }));
       },
-      onPromote: () =>
+
+      /**
+       * Promoting an answer MATERIALIZES it.
+       *
+       * Pinning to React state was the whole of "promote" before; a promoted
+       * answer is meant to outlive the session, so the atom is re-run through
+       * /api/atoms/materialize, which persists it as a retrievable instance. The
+       * pin happens immediately either way — the persist is what makes it durable,
+       * not what makes it visible, so a slow write must not delay the UI.
+       */
+      onPromote: () => {
+        const block = state.selectedBlock;
+        const answer = state.deepAnswer;
         setState((s) => ({
-          promoted: s.selectedBlock
-            ? { ...s.promoted, [s.selectedBlock]: s.deepAnswer ?? "" }
-            : s.promoted,
-        })),
+          promoted: block ? { ...s.promoted, [block]: answer ?? "" } : s.promoted,
+        }));
+
+        const win = windowFor(workflow);
+        const goal = goalFor(workflow);
+        if (!win || !goal) return;
+        void askAtom(
+          {
+            insightType: "summary",
+            metric_name: goal.name,
+            timegrain: cadenceToGrain(cadenceFor(workflow)),
+            fromtime: win.fromtime,
+            totime: win.totime,
+          },
+          true,
+        );
+      },
       onRowAct: (id) =>
         setState((s) => ({ rows: { ...s.rows, [id]: "done" }, menuFor: null })),
       onToggleMenu: (id) =>
@@ -592,9 +800,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
         })),
 
       openPlan,
+      /* Every skill the picker offers came from the service, and only a
+         runnable one is offered as a thread — so the name is the label. */
       onInvokeSkill: (skill) => {
-        const m = SKILL_MAP[skill];
-        if (m) openPlan(m[0] as ThreadKind, m[1], m[1]);
+        openPlan("review", skill, skill);
       },
       onCommand: () => openPlan("review", "Review", "Review"),
       onToggleNewPicker: () =>
@@ -615,17 +824,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }),
       onToggleBeatPicker: (e) => {
         if (e) e.stopPropagation();
-        setState((s) => ({ beatPicker: !s.beatPicker }));
+        /* Collapsing back to five on close: the next plan is a new decision, and
+           reopening onto a dozen options undoes the point of the cap. */
+        setState((s) => ({ beatPicker: !s.beatPicker, beatPickerAll: false }));
+      },
+      onShowAllBeats: (e) => {
+        if (e) e.stopPropagation();
+        setState({ beatPickerAll: true });
       },
       onAddBeat: (q) =>
         setState((s) => {
-          const pick = (ADDABLE_BEATS[s.plan?.wf ?? "revenue"] ?? []).find(
-            (p) => p.q === q,
-          );
-          if (!pick) return { beatPicker: false };
+          const pick = addableBeatsLive(s.plan?.wf ?? "revenue").find((p) => p.q === q);
+          if (!pick) return { beatPicker: false, beatPickerAll: false };
           return {
             planBeats: [...s.planBeats, { ...pick }],
             beatPicker: false,
+            beatPickerAll: false,
           };
         }),
 
@@ -651,7 +865,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       /* "Build a new one" — dismisses the banner and leaves the plan standing. */
       onDedupBuildNew: () => setState({ dedupDismissed: true }),
       onCancelPlan: () =>
-        setState({ plan: null, scopeMenu: null, beatPicker: false }),
+        setState({ plan: null, scopeMenu: null, beatPicker: false, beatPickerAll: false }),
       onRunPlan: () => {
         const p = state.plan;
         if (!p) return;
@@ -667,6 +881,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
           wf: p.wf,
           built: true,
         };
+        /* The plan IS the build order, so the order it was confirmed in travels
+           with the thread — otherwise ↑ / ↓ moved a card in the overlay and
+           nothing in the output. */
+        const order = state.planBeats.map((b) => b.q);
+
         /* The first-run walk ends where it was going: a thread of your own. */
         writeOnboarded();
         setState((s) => ({
@@ -675,10 +894,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
           blockTitle: null,
           scopeMenu: null,
           beatPicker: false,
+          beatPickerAll: false,
           reveal: 0,
           surfaceGuide: false,
           firstRun: false,
           builtThreads: [item, ...s.builtThreads],
+          beatOrder: { ...s.beatOrder, [`${p.kind}:${p.wf}`]: order },
           toast: `“${title}” added to Your threads`,
         }));
         const builtView: View = p.kind === "review" ? "review" : "focus";
@@ -707,7 +928,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
         go("surface", "revenue");
       },
       demoPromoted: () => {
-        const a = DEEPEN.goal?.answers["Why is NRR below 100%?"] ?? "";
+        const a =
+          "A promoted answer is pinned to its block. The answer itself comes from " +
+          "an atom run against the context graph.";
         setState((s) => ({
           selectedBlock: "goal",
           deepAnswer: a,
