@@ -954,6 +954,8 @@ export function derivePlan(st: {
     return {
       ...base,
       typePill: "",
+      typeNoun: "thread type",
+      runLabel: "Confirm & run →",
       title: "",
       dedupShow: false,
       dedupTitle: "",
@@ -967,7 +969,13 @@ export function derivePlan(st: {
     st.planTitleOverride ||
     (plan.kind === "focus"
       ? `How ${sliceMembersFor(wf)[0] ?? "this slice"} is doing — its share of the book ${periodWord}, what moved, what it keeps`
-      : `How ${subject} did ${periodWord} — where we landed, what moved, what we kept, what’s different`);
+      : plan.kind === "surface"
+        /* A surface is the standing state, not a closed reading of a period, so it
+           cannot borrow the review's "where we landed, what moved" line — that
+           describes a thread. It says what the blocks are and that order is what
+           this plan changes. */
+        ? `What ${subject} shows right now — the level, what is moving it, what needs you. The order here is the order on screen.`
+        : `How ${subject} did ${periodWord} — where we landed, what moved, what we kept, what’s different`);
 
   const chipBase: Array<{ k: string; v: string; label?: string }> =
     plan.kind === "focus"
@@ -999,6 +1007,10 @@ export function derivePlan(st: {
   return {
     ...base,
     typePill: plan.type || plan.label || "Review",
+    /* "thread type" is wrong for a surface: it is a screen, not something built
+       and saved in the rail. */
+    typeNoun: plan.kind === "surface" ? "screen order" : "thread type",
+    runLabel: plan.kind === "surface" ? "Apply order →" : "Confirm & run →",
     title,
 
     /**
@@ -1134,4 +1146,68 @@ export function deriveThreadTypes() {
       })),
     },
   ];
+}
+
+/* ---------- the surface's block order ---------- */
+
+/**
+ * Which block of the operating surface answers which atom.
+ *
+ * This is the one mapping in the app between a skill's vocabulary and a
+ * component, and it belongs here rather than in the JSON or the skill file: it
+ * is presentation — "a decomposition is drawn by the movement block" — not a
+ * claim about the business.
+ *
+ * The surface's blocks are NOT rebuilt as beat cards. The movement bridge, the
+ * composition bars and the guardrail chips are designed components reading the
+ * graph's stored figures, and a skill step cannot even express what the bridge
+ * draws (`_build_payload` on the service carries one metric per step, so
+ * metric_decomposition is unwritable in a skill file). So the skill supplies the
+ * ORDER and the questions; the blocks supply the rendering, and keep working
+ * whatever the run returns.
+ */
+const ATOM_TO_BLOCK: Record<string, string> = {
+  summary: "goal",
+  delta: "goal",
+  trend: "goal",
+  dimension_decomposition: "movement",
+  metric_decomposition: "movement",
+  contributor: "movement",
+};
+
+/** Every orderable block of the revenue surface, in the order it was written. */
+const SURFACE_BLOCKS = ["goal", "movement"];
+
+/**
+ * The surface's blocks, in the order its skill declares — or the order a plan
+ * was last confirmed in.
+ *
+ * A block the skill never names keeps its written position at the end rather
+ * than disappearing: the skill decides sequence, not what the screen contains.
+ * Reordering `operate-revenue.yaml` therefore reorders this screen with no
+ * deploy, which is the same loop editing any other skill file already gives.
+ */
+export function deriveSurfaceOrder(wf: Workflow, confirmed?: string[]): string[] {
+  const beats = planBeatsLive("surface", wf);
+
+  /* A confirmed plan wins over the file, matched on question text the same way
+     a thread's cards are — see inPlanOrder in lib/review.ts. */
+  const ordered = confirmed?.length
+    ? [...beats].sort((a, b) => {
+        const rank = (q: string) => {
+          const i = confirmed.indexOf(q);
+          return i === -1 ? confirmed.length : i;
+        };
+        return rank(a.q) - rank(b.q);
+      })
+    : beats;
+
+  const named: string[] = [];
+  for (const beat of ordered) {
+    /* `atom` arrives spaced by adaptPlanBeats — "dimension decomposition". */
+    const block = ATOM_TO_BLOCK[beat.atom.replace(/ /g, "_")];
+    if (block && !named.includes(block)) named.push(block);
+  }
+
+  return [...named, ...SURFACE_BLOCKS.filter((b) => !named.includes(b))];
 }

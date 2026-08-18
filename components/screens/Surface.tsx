@@ -1,5 +1,7 @@
 "use client";
 
+import { Fragment, type ReactNode } from "react";
+
 import { s } from "@/lib/css";
 import {
   IS_COPILOT,
@@ -11,6 +13,7 @@ import {
   deriveGuardrails,
   deriveModelCells,
   deriveSurfaceBridge,
+  deriveSurfaceOrder,
   deriveWorkflowChrome,
   deriveWorklist,
 } from "@/lib/derive";
@@ -168,113 +171,17 @@ function RevenueSurface() {
      level, the movements, the worklist. */
   const build = deriveBuild("surface", "revenue", app.reveal);
 
-  return (
-    <div
-      style={s`display:grid;grid-template-columns:1fr 340px;gap:22px;align-items:start`}
-    >
-      {/* MONITOR REGISTER column */}
-      <div style={s`display:flex;flex-direction:column;gap:14px;min-width:0`}>
-        <div style={s`display:flex;align-items:baseline;gap:10px`}>
-          <span style={s`font-weight:800;font-size:19px;letter-spacing:-.02em`}>
-            Now
-          </span>
-          <span style={s`font-size:13px;color:var(--ink-2)`}>this month</span>
-        </div>
+  /* Block order is the skill's step order — operate-revenue.yaml — or the order
+     a surface plan was last confirmed in. Slot 0 is the composed read (lead /
+     steady), which no step names and which stays at the top. */
+  const surfaceOrder = deriveSurfaceOrder("revenue", app.beatOrder["surface:revenue"]);
 
-        {/* resting state: nothing needs attention */}
-        {steady && !build.at(0).shown && <Skeleton shape="read" />}
-        {steady && build.at(0).shown && (
-          <Block
-            id="steady"
-            title="All steady · this month"
-            style={s`background:var(--surface);border:1px solid var(--border);border-left:3px solid var(--pos-dot);border-radius:13px;padding:16px 18px;box-shadow:var(--shadow-sm);animation:${build.at(0).anim}`}
-          >
-            <div
-              style={s`display:flex;align-items:center;gap:8px;margin-bottom:7px`}
-            >
-              <span
-                style={s`width:9px;height:9px;border-radius:50%;background:var(--pos-dot)`}
-              />
-              <span
-                style={s`font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--pos);font-weight:600`}
-              >
-                All steady
-              </span>
-            </div>
-            <div
-              style={s`font-size:19px;font-weight:700;letter-spacing:-.02em;line-height:1.25;margin-bottom:5px`}
-            >
-              {/* The clause "— every driver is within its normal range" was
-                  dropped: whether a driver is in band is a judgement against a
-                  declared threshold, and this screen has not made it. That
-                  nothing is on the worklist is something it does know. */}
-              <Crafted>Nothing is on the worklist for this period.</Crafted>
-            </div>
-            {/* The second line here named specific business facts ("Recurring
-                revenue is holding and retention is on its floor") that nothing
-                computed. The line above it is a statement about the worklist
-                being empty, which this screen does know, so it stays. */}
-          </Block>
-        )}
-
-        {/* lead insight (loudness/ordering only — existing signals surfaced) */}
-        {IS_COPILOT && !steady && !build.at(0).shown && (
-          <Skeleton shape="read" />
-        )}
-        {IS_COPILOT && !steady && build.at(0).shown && (
-          <Block
-            id="lead"
-            title="Needs a look · retention"
-            style={s`background:var(--surface);border:1px solid var(--border);border-left:3px solid var(--caution-dot);border-radius:13px;padding:16px 18px;box-shadow:var(--shadow-sm);animation:${build.at(0).anim}`}
-          >
-            <div
-              style={s`display:flex;align-items:center;gap:8px;margin-bottom:7px`}
-            >
-              <span
-                style={s`width:9px;height:9px;border-radius:50%;background:var(--border-3)`}
-              />
-              <span
-                style={s`font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-2);font-weight:600`}
-              >
-                Not composed
-              </span>
-            </div>
-            {/*
-              This block used to assert "Retention is dragging the month — NRR
-              98.3%, below the 100% floor" and "Churn ran +$0.07M vs last month,
-              concentrated in a few SMB accounts", with a caution dot to match.
-              Every part of that was written here rather than computed: the
-              figures, the attribution to SMB, and the judgement that retention
-              needs a look at all.
-
-              A read like it is what a skill run composes from its surface steps
-              — `runSkill` in lib/context/client.ts — which nothing calls yet. So
-              this says the read is missing instead of printing one, and the dot
-              is neutral because no source has judged this workflow.
-            */}
-            <div
-              style={s`font-size:14px;color:var(--ink-2);line-height:1.5;margin-bottom:13px`}
-            >
-              No composed read for this period yet. The reading comes from
-              running this workflow&apos;s skill over its window; the figures
-              below are the model&apos;s stored values, unread.
-            </div>
-            <button
-              onClick={app.onOpenReview}
-              style={s`display:flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--accent-bd);border-radius:8px;padding:8px 14px;color:var(--accent);font-weight:600;font-size:13px;cursor:pointer`}
-            >
-              Review the month <span style={s`font-size:13px`}>→</span>
-            </button>
-          </Block>
-        )}
-
-        {/* goal + factor + guardrails (selectable block) */}
-        {!build.at(1).shown && <Skeleton shape="metric" />}
-        {build.at(1).shown && (
-          <Block
+  const BLOCKS: Record<string, (anim: string) => ReactNode> = {
+    goal: (anim) => (
+<Block
             id="goal"
             title="Recurring revenue"
-            style={s`background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:18px 20px;box-shadow:var(--shadow-sm);animation:${build.at(1).anim}`}
+            style={s`background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:18px 20px;box-shadow:var(--shadow-sm);animation:${anim}`}
           >
             <div
               style={s`display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap`}
@@ -393,15 +300,12 @@ function RevenueSurface() {
               </div>
             )}
           </Block>
-        )}
-
-        {/* What's moving — the bridge, then who moved it */}
-        {!build.at(2).shown && <Skeleton shape="chart" />}
-        {build.at(2).shown && (
-          <Block
+    ),
+    movement: (anim) => (
+<Block
             id="movement"
             title="What's moving · this month"
-            style={s`background:var(--sunk);border:1px solid var(--border);border-radius:14px;padding:16px 18px;animation:${build.at(2).anim}`}
+            style={s`background:var(--sunk);border:1px solid var(--border);border-radius:14px;padding:16px 18px;animation:${anim}`}
           >
             <div
               style={s`display:flex;align-items:center;gap:9px;margin-bottom:13px`}
@@ -453,7 +357,128 @@ function RevenueSurface() {
               </>
             )}
           </Block>
+    ),
+  };
+
+  return (
+    <div
+      style={s`display:grid;grid-template-columns:1fr 340px;gap:22px;align-items:start`}
+    >
+      {/* MONITOR REGISTER column */}
+      <div style={s`display:flex;flex-direction:column;gap:14px;min-width:0`}>
+        <div style={s`display:flex;align-items:baseline;gap:10px`}>
+          <span style={s`font-weight:800;font-size:19px;letter-spacing:-.02em`}>
+            Now
+          </span>
+          <span style={s`font-size:13px;color:var(--ink-2)`}>this month</span>
+          {/* The surface has a recipe like a thread does, so it can be reordered
+              like one. Pushed to the right and quiet: the order is a setting, not
+              the screen's subject. */}
+          <button
+            onClick={app.onOpenSurfacePlan}
+            style={s`margin-left:auto;font-size:12px;font-weight:600;color:var(--ink-2);background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:5px 10px;cursor:pointer`}
+          >
+            ⇅ order
+          </button>
+        </div>
+
+        {/* resting state: nothing needs attention */}
+        {steady && !build.at(0).shown && <Skeleton shape="read" />}
+        {steady && build.at(0).shown && (
+          <Block
+            id="steady"
+            title="All steady · this month"
+            style={s`background:var(--surface);border:1px solid var(--border);border-left:3px solid var(--pos-dot);border-radius:13px;padding:16px 18px;box-shadow:var(--shadow-sm);animation:${build.at(0).anim}`}
+          >
+            <div
+              style={s`display:flex;align-items:center;gap:8px;margin-bottom:7px`}
+            >
+              <span
+                style={s`width:9px;height:9px;border-radius:50%;background:var(--pos-dot)`}
+              />
+              <span
+                style={s`font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--pos);font-weight:600`}
+              >
+                All steady
+              </span>
+            </div>
+            <div
+              style={s`font-size:19px;font-weight:700;letter-spacing:-.02em;line-height:1.25;margin-bottom:5px`}
+            >
+              {/* The clause "— every driver is within its normal range" was
+                  dropped: whether a driver is in band is a judgement against a
+                  declared threshold, and this screen has not made it. That
+                  nothing is on the worklist is something it does know. */}
+              <Crafted>Nothing is on the worklist for this period.</Crafted>
+            </div>
+            {/* The second line here named specific business facts ("Recurring
+                revenue is holding and retention is on its floor") that nothing
+                computed. The line above it is a statement about the worklist
+                being empty, which this screen does know, so it stays. */}
+          </Block>
         )}
+
+        {/* lead insight (loudness/ordering only — existing signals surfaced) */}
+        {IS_COPILOT && !steady && !build.at(0).shown && (
+          <Skeleton shape="read" />
+        )}
+        {IS_COPILOT && !steady && build.at(0).shown && (
+          <Block
+            id="lead"
+            title="Needs a look · retention"
+            style={s`background:var(--surface);border:1px solid var(--border);border-left:3px solid var(--caution-dot);border-radius:13px;padding:16px 18px;box-shadow:var(--shadow-sm);animation:${build.at(0).anim}`}
+          >
+            <div
+              style={s`display:flex;align-items:center;gap:8px;margin-bottom:7px`}
+            >
+              <span
+                style={s`width:9px;height:9px;border-radius:50%;background:var(--border-3)`}
+              />
+              <span
+                style={s`font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-2);font-weight:600`}
+              >
+                Not composed
+              </span>
+            </div>
+            {/*
+              This block used to assert "Retention is dragging the month — NRR
+              98.3%, below the 100% floor" and "Churn ran +$0.07M vs last month,
+              concentrated in a few SMB accounts", with a caution dot to match.
+              Every part of that was written here rather than computed: the
+              figures, the attribution to SMB, and the judgement that retention
+              needs a look at all.
+
+              A read like it is what a skill run composes from its surface steps
+              — `runSkill` in lib/context/client.ts — which nothing calls yet. So
+              this says the read is missing instead of printing one, and the dot
+              is neutral because no source has judged this workflow.
+            */}
+            <div
+              style={s`font-size:14px;color:var(--ink-2);line-height:1.5;margin-bottom:13px`}
+            >
+              No composed read for this period yet. The reading comes from
+              running this workflow&apos;s skill over its window; the figures
+              below are the model&apos;s stored values, unread.
+            </div>
+            <button
+              onClick={app.onOpenReview}
+              style={s`display:flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--accent-bd);border-radius:8px;padding:8px 14px;color:var(--accent);font-weight:600;font-size:13px;cursor:pointer`}
+            >
+              Review the month <span style={s`font-size:13px`}>→</span>
+            </button>
+          </Block>
+        )}
+
+        {/* The two orderable blocks, rendered in the order the skill declares.
+            Each takes the animation of the SLOT it lands in rather than a fixed
+            index, or a reordered surface would reveal its blocks out of order. */}
+        {surfaceOrder.map((id, i) => {
+          const slot = build.at(i + 1);
+          if (!slot.shown) {
+            return <Skeleton key={id} shape={id === "goal" ? "metric" : "chart"} />;
+          }
+          return <Fragment key={id}>{BLOCKS[id]?.(slot.anim)}</Fragment>;
+        })}
       </div>
 
       {/* ACT REGISTER column (worklist) */}

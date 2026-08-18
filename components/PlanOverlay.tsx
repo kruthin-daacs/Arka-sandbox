@@ -75,7 +75,7 @@ export function PlanOverlay() {
             <span
               style={s`font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-2)`}
             >
-              thread type
+              {plan.typeNoun}
             </span>
             <button
               onClick={app.onCancelPlan}
@@ -423,7 +423,7 @@ export function PlanOverlay() {
                 onClick={app.onRunPlan}
                 style={s`font-size:13px;font-weight:600;color:var(--surface);background:var(--make);border:1px solid var(--make);border-radius:9px;padding:8px 16px;cursor:pointer`}
               >
-                Confirm &amp; run →
+                {plan.runLabel}
               </button>
             </div>
           </>

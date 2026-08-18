@@ -275,10 +275,19 @@ export interface Skill {
 
 export type View = "atlas" | "surface" | "review" | "focus";
 export type ThreadKind = "review" | "focus";
+
+/**
+ * What a build plan can be opened for.
+ *
+ * A surface is not a thread — it is not built, saved or listed in the rail — but
+ * it IS a recipe of ordered steps, which is what a plan edits. Keeping it out of
+ * `ThreadKind` is deliberate: `BuiltThread` must never be able to hold it.
+ */
+export type PlanKind = ThreadKind | "surface";
 export type RowState = "done" | "snoozed" | "dismissed";
 
 export interface Plan {
-  kind: ThreadKind;
+  kind: PlanKind;
   type: string;
   label: string;
   /** The workflow the plan was opened in — a plan outlives navigation. */

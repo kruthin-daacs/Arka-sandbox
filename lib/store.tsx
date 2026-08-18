@@ -34,6 +34,7 @@ import type {
   PlanBeat,
   PlanScope,
   RowState,
+  PlanKind,
   ThreadKind,
   View,
   Workflow,
@@ -240,7 +241,9 @@ interface Store extends AppState {
   onToggleMenu: (id: string) => void;
   onRowDefer: (id: string, kind: string) => void;
 
-  openPlan: (kind: ThreadKind, type: string, label: string) => void;
+  openPlan: (kind: PlanKind, type: string, label: string) => void;
+  /** Open the plan that orders the operating surface. */
+  onOpenSurfacePlan: () => void;
   onInvokeSkill: (skill: string) => void;
   onCommand: () => void;
   onToggleNewPicker: () => void;
@@ -421,7 +424,7 @@ export function AppProvider({
   /* ---- timed sequences ---- */
 
   const startResolve = useCallback(
-    (kind: ThreadKind, wf: Workflow) => {
+    (kind: PlanKind, wf: Workflow) => {
       if (settleT.current) clearTimeout(settleT.current);
       if (resIv.current) clearInterval(resIv.current);
       /* The resolve narration is the recipe's own beats — see derivePlan. */
@@ -586,7 +589,7 @@ export function AppProvider({
   }, [view, workflow, setState]);
 
   const openPlan = useCallback(
-    (kind: ThreadKind, type: string, label: string) => {
+    (kind: PlanKind, type: string, label: string) => {
       /* A Focus is always a slice of the book, so it stays in Revenue; every
          other thread type is a thread about wherever you are standing. */
       const wf: Workflow = kind === "focus" ? "revenue" : workflow;
@@ -869,6 +872,32 @@ export function AppProvider({
       onRunPlan: () => {
         const p = state.plan;
         if (!p) return;
+
+        /* The plan IS the build order, so the order it was confirmed in travels
+           with what it built — otherwise ↑ / ↓ moved a card in the overlay and
+           nothing in the output. */
+        const order = state.planBeats.map((b) => b.q);
+
+        /* A SURFACE plan has nothing to build. A surface is not a thread: it is
+           not saved, not listed in the rail, and running it does not navigate
+           anywhere — you are already looking at it. Confirming one applies the
+           order to the screen behind the overlay and closes. */
+        if (p.kind === "surface") {
+          setState((s) => ({
+            plan: null,
+            scopeMenu: null,
+            beatPicker: false,
+            beatPickerAll: false,
+            beatOrder: { ...s.beatOrder, [`surface:${p.wf}`]: order },
+            reveal: 0,
+            toast: "Surface reordered",
+          }));
+          startBuild("surface", p.wf, true);
+          if (toastT.current) clearTimeout(toastT.current);
+          toastT.current = setTimeout(() => setState({ toast: null }), 3200);
+          return;
+        }
+
         const chrome = deriveWorkflowChrome(p.wf);
         const title =
           p.kind === "focus"
@@ -881,11 +910,6 @@ export function AppProvider({
           wf: p.wf,
           built: true,
         };
-        /* The plan IS the build order, so the order it was confirmed in travels
-           with the thread — otherwise ↑ / ↓ moved a card in the overlay and
-           nothing in the output. */
-        const order = state.planBeats.map((b) => b.q);
-
         /* The first-run walk ends where it was going: a thread of your own. */
         writeOnboarded();
         setState((s) => ({
@@ -909,6 +933,10 @@ export function AppProvider({
         toastT.current = setTimeout(() => setState({ toast: null }), 3200);
       },
       onOpenReview: () => openPlan("review", "Review", "Review"),
+
+      /* The surface's own plan. Not a thread — confirming it reorders the screen
+         you are already looking at, so it opens from the surface itself. */
+      onOpenSurfacePlan: () => openPlan("surface", "Surface", "Surface"),
 
       /* A Focus is always pulled out of the Revenue book, whichever review
          it was reached from. */

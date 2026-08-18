@@ -398,7 +398,7 @@ export interface Recipe {
  * written recipe; that is a real gap in the service's skill library, not a
  * mapping this file should paper over by pointing Focus at `review`.
  */
-const KIND_TO_SKILL: Partial<Record<string, string>> = { review: "review" };
+const KIND_TO_SKILL: Partial<Record<string, string>> = { review: "review", surface: "operate" };
 
 /**
  * Which skill answers for a given workflow — resolved against the service's own
@@ -421,9 +421,29 @@ async function resolveSkillFor(
   wf: Workflow,
   available: Set<string>,
 ): Promise<string | null> {
-  if (available.has(wf)) return wf;
   const generic = KIND_TO_SKILL[kind];
-  return generic && available.has(generic) ? generic : (generic ?? null);
+  if (!generic) return null;
+
+  /* Most specific first: `operate-revenue` is revenue's operating screen,
+     `review-revenue` would be its monthly accounting. Naming the kind matters
+     because one workflow has more than one recipe — the bare workflow name
+     cannot say which. */
+  const specific = `${generic}-${wf}`;
+  if (available.has(specific)) return specific;
+
+  /* The bare workflow name, honoured for `review` only. That is what it has
+     always meant on this service — `revenue.yaml` IS revenue's review — and
+     letting it answer for any kind would hand the operating surface the
+     month-end accounting simply because both belong to Revenue. */
+  if (kind === "review" && available.has(wf)) return wf;
+
+  /* The generic, for every kind but `surface`. An operating screen's steps read
+     a specific space's funnels and slices, so borrowing another space's is not a
+     degraded answer, it is the wrong screen: `operate` targets
+     funnels[self_serve], which the revenue graph does not declare. Better to
+     resolve to nothing and have the surface say so. */
+  if (kind === "surface") return null;
+  return available.has(generic) ? generic : generic;
 }
 
 /**

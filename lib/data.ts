@@ -46,6 +46,7 @@ import type {
   MoveKeyEntry,
   PlanBeat,
   Severity,
+  PlanKind,
   ThreadKind,
   View,
   Workflow,
@@ -163,7 +164,7 @@ export function funnelMetricsFor(wf: Workflow): string[] {
  * revenue heading. Focus still has no counterpart in the service's library; that
  * is a real gap, and null says so.
  */
-export function skillForKind(kind: ThreadKind, wf: Workflow): string | null {
+export function skillForKind(kind: PlanKind, wf: Workflow): string | null {
   return live?.recipes.value?.[`${kind}:${wf}`]?.skill ?? null;
 }
 
@@ -339,7 +340,7 @@ export function deepenLive(): DeepenQuestion[] {
 /* ---------- threads and plans ---------- */
 
 /** Beats for a recipe, in build order — the service's own skill steps. */
-export function planBeatsLive(kind: ThreadKind, wf: Workflow): PlanBeat[] {
+export function planBeatsLive(kind: PlanKind, wf: Workflow): PlanBeat[] {
   const recipe = live?.recipes.value?.[`${kind}:${wf}`];
   return recipe ? recipe.beats.map((b) => ({ ...b })) : [];
 }
