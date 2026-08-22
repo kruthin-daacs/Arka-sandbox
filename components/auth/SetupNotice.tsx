@@ -1,9 +1,6 @@
 import { s } from "@/lib/css";
 
-/**
- * Shown instead of the auth screens when Supabase credentials are missing, so a
- * fresh clone explains itself rather than throwing.
- */
+
 export function SetupNotice() {
   return (
     <div style={s`min-height:100vh;display:flex;align-items:center;justify-content:center;background:var(--canvas);padding:24px`}>

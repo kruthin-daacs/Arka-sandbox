@@ -1,14 +1,5 @@
 #!/usr/bin/env node
-/**
- * One-off: snapshot the live Atlas bands to lib/context/fixtures/atlas.json.
- *
- * Atlas is deliberately NOT read live (see lib/data.ts) — it renders this
- * fixture so the map does not reshuffle every time a graph's figures or the
- * warehouse's reachability changes. Re-run this by hand when the workspace's
- * decision scopes actually change and the frozen map should move on purpose.
- *
- *   node --env-file=.env.local tools/dump-atlas.mjs
- */
+
 import { writeFileSync } from "node:fs";
 import { composeAtlas } from "../lib/context/compose.ts";
 import { isFailure } from "../lib/context/client.ts";

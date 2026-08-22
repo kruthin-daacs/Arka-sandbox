@@ -7,11 +7,7 @@ import { derivePlan } from "@/lib/derive";
 import { useApp } from "@/lib/store";
 import { Crafted } from "./Crafted";
 
-/**
- * The build plan. Not a preview of a result — the editable object itself: a
- * numbered list of beats, in the order they will be built, which you can
- * reorder, drop from, and add to before anything is assembled.
- */
+
 export function PlanOverlay() {
   const app = useApp();
   const plan = derivePlan(app);
@@ -60,7 +56,6 @@ export function PlanOverlay() {
         onClick={app.stop}
         style={s`width:700px;max-width:100%;background:var(--surface);border-radius:16px;box-shadow:var(--shadow-panel);overflow:hidden;animation:sheetUp .28s cubic-bezier(.2,.8,.2,1) both`}
       >
-        {/* header: type · lead · the generated title */}
         <div
           style={s`padding:16px 20px 14px;border-bottom:1px solid var(--border-2);background:var(--sunk)`}
         >
@@ -89,10 +84,6 @@ export function PlanOverlay() {
           >
             {plan.headline}
           </div>
-          {/* The generated title, and nothing beside it. The ✎ renamed the
-              thread rather than changing the plan, which put an edit control on
-              the one line here that isn't editable. Renaming belongs to the
-              thread, in the library, after it exists. */}
           <div
             style={s`font-size:13px;color:var(--ink-2);line-height:1.4;margin-top:8px`}
           >
@@ -100,7 +91,6 @@ export function PlanOverlay() {
           </div>
         </div>
 
-        {/* RESOLVING — beats land one by one, then the plan settles */}
         {plan.resolving && (
           <div style={s`padding:20px 22px 24px`}>
             <div
@@ -152,7 +142,6 @@ export function PlanOverlay() {
             <div
               style={s`padding:16px 20px 18px;max-height:64vh;overflow:auto;overscroll-behavior:contain`}
             >
-              {/* scope: editing any of these re-plans the thread */}
               <div
                 style={s`display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-bottom:12px`}
               >
@@ -205,10 +194,6 @@ export function PlanOverlay() {
                 </span>
               </div>
 
-              {/* semantic model scope — what the plan is allowed to draw on.
-                  It sits above the beats because it is the ground they stand
-                  on: read what this workflow knows, then read what will be
-                  built from it. Collapsed by default; the beats are the point. */}
               <div
                 style={s`margin-bottom:12px;border:1px solid var(--accent-bd);border-radius:11px;background:var(--accent-wash);overflow:hidden`}
               >
@@ -268,8 +253,6 @@ export function PlanOverlay() {
                 )}
               </div>
 
-              {/* dedup banner · only when a thread like this already exists.
-                  Continue with the one you have, or say you meant a new one. */}
               {plan.dedupShow && (
                 <div
                   style={s`display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;padding:10px 13px;border:1.5px dashed var(--caution-dot);background:var(--caution-bg);border-radius:11px`}
@@ -297,7 +280,6 @@ export function PlanOverlay() {
                 </div>
               )}
 
-              {/* the beats, in build order */}
               {plan.beatRows.map((b) => (
                 <div
                   key={b.q}
@@ -409,7 +391,6 @@ export function PlanOverlay() {
               )}
             </div>
 
-            {/* footer */}
             <div
               style={s`display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:13px 20px;border-top:1px solid var(--border-2);background:var(--sunk)`}
             >

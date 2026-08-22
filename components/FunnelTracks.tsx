@@ -5,15 +5,7 @@ import { SdkGap } from "./SdkGap";
 type LevelTracks = ReturnType<typeof deriveActFunnel>;
 type DeltaTracks = ReturnType<typeof deriveActReviewFunnel>;
 
-/**
- * The activation funnel, split by motion — self-serve beside sales-led. Two
- * tracks side by side is the whole argument: a step that leaks on one track and
- * clears on the other is a path problem, not a product problem.
- *
- * `deltas` switches lens. Without it each step states its level; with it each
- * step also carries how its conversion moved, so the same bars answer "which
- * step moved?" rather than "where is the biggest leak?".
- */
+
 export function FunnelTracks({
   tracks,
   deltas = false,
@@ -21,9 +13,7 @@ export function FunnelTracks({
   tracks: DeltaTracks | LevelTracks;
   deltas?: boolean;
 }) {
-  /* An empty track list is a real state, not a bug: the delta lens needs a
-     second period, which a context graph (one window) cannot supply. Say so
-     rather than leaving a card with nothing in it. */
+
   if (tracks.length === 0) {
     return (
       <div style={s`font-size:13px;color:var(--ink-2);line-height:1.5`}>

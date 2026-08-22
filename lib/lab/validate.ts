@@ -1,22 +1,5 @@
-/**
- * The Validator — grounding and structure check on a judgment, before render.
- *
- * PURE. No I/O, no network, no clock. Given RECIPE + FACTS + JUDGMENT it returns a
- * verdict, which is what makes it testable against a saved fixture with every
- * backend switched off.
- *
- * It REJECTS rather than warns. The skill spec is explicit that an ungrounded
- * value, an invented number or a missing slot must not render — because a
- * half-valid judgment on screen is indistinguishable from a whole one, and the
- * reader has no way to tell which half to trust.
- *
- * What it cannot check, and deliberately does not pretend to: whether the
- * judgment is GOOD. That a lead mover was well chosen, or a phrasing apt, is not
- * decidable here. This checks only that every claim is traceable and the shape is
- * exactly what the recipe asked for.
- */
 
-/* ---------- inputs ---------- */
+
 
 export interface Recipe {
   recipe_id?: string;
@@ -24,14 +7,11 @@ export interface Recipe {
   render_order?: string[];
 }
 
-/** FACTS is read structurally, so it stays `unknown` rather than a mirrored type. */
 export type Facts = Record<string, unknown>;
 export type Judgment = Record<string, unknown>;
 
 export interface Finding {
-  /** `error` blocks the render; `warning` is reported and still renders. */
   level: "error" | "warning";
-  /** Which slot it came from, or "*" for whole-output problems. */
   slot: string;
   code: string;
   message: string;
@@ -43,29 +23,13 @@ export interface Verdict {
   warnings: Finding[];
 }
 
-/* ---------- FACTS path resolution ---------- */
 
-/**
- * Resolve a `basis` path into FACTS, returning every value it reaches.
- *
- * The skill cites paths in its own notation, which is not JSONPath:
- *
- *     goal.value                  a single field
- *     guardrails[].status         that field on EVERY element
- *     movements[2].value          one element by index
- *     concentration[churned_mrr]  an element by its identifying name
- *     trend[churned_mrr][]        a named series, every element
- *
- * Returns `null` when the path does not resolve at all — which is the check that
- * matters, since an unresolvable basis means the claim rests on nothing.
- */
 export function resolvePath(facts: Facts, path: string): unknown[] | null {
   const tokens = path
     .split(/[.[]/)
     .map((t) => t.replace(/\]$/, ""))
     .filter((t) => t.length > 0 || t === "");
 
-  /* Re-split preserving empty brackets, which mean "every element". */
   const parts: { key: string; all: boolean; index?: number }[] = [];
   const re = /([A-Za-z_][\w-]*)|\[(\d*)([^\]]*)\]/g;
   let m: RegExpExecArray | null;
@@ -80,12 +44,17 @@ export function resolvePath(facts: Facts, path: string): unknown[] | null {
   let current: unknown[] = [facts];
   for (const part of parts) {
     const next: unknown[] = [];
+
+    let traversed = false;
+
     for (const node of current) {
       if (node === null || node === undefined) continue;
 
       if (part.all) {
-        if (Array.isArray(node)) next.push(...node);
-        else return null;
+        if (Array.isArray(node)) {
+          traversed = true;
+          next.push(...node);
+        } else return null;
         continue;
       }
       if (part.index !== undefined) {
@@ -93,9 +62,7 @@ export function resolvePath(facts: Facts, path: string): unknown[] | null {
         continue;
       }
       if (Array.isArray(node)) {
-        /* A name inside brackets on an array identifies an element by its own
-           `name` / `movement` / `segment` field — how the skill cites
-           `concentration[churned_mrr]`. */
+
         const hit = node.find((el) => {
           if (typeof el !== "object" || el === null) return false;
           const o = el as Record<string, unknown>;
@@ -106,18 +73,22 @@ export function resolvePath(facts: Facts, path: string): unknown[] | null {
       }
       if (typeof node === "object") {
         const o = node as Record<string, unknown>;
-        if (part.key in o) next.push(o[part.key]);
+        if (part.key in o) {
+          traversed = true;
+          next.push(o[part.key]);
+        }
       }
     }
     current = next;
-    if (current.length === 0) return null;
+    if (current.length === 0) {
+
+      return traversed ? [] : null;
+    }
   }
   return current;
 }
 
-/* ---------- number grounding ---------- */
 
-/** Every finite number anywhere in FACTS, for the invented-number check. */
 function collectNumbers(node: unknown, into: Set<number>): Set<number> {
   if (typeof node === "number" && Number.isFinite(node)) into.add(node);
   else if (Array.isArray(node)) for (const el of node) collectNumbers(el, into);
@@ -127,11 +98,9 @@ function collectNumbers(node: unknown, into: Set<number>): Set<number> {
   return into;
 }
 
-/** Numeric literals in a sentence, normalised out of their presentation. */
 function numbersIn(text: string): { raw: string; value: number }[] {
   const out: { raw: string; value: number }[] = [];
-  /* Matches 36,776 · 4539.6 · 92% · 1.375 · -616.68 — but not a bare year, which
-     is a period label rather than a claim about a figure. */
+
   const re = /-?\d[\d,]*(?:\.\d+)?%?/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(text)) !== null) {
@@ -143,21 +112,12 @@ function numbersIn(text: string): { raw: string; value: number }[] {
   return out;
 }
 
-/**
- * Whether a number in the prose traces to one in FACTS.
- *
- * Presentation is allowed to differ from storage, so a match is accepted when the
- * emitted figure equals a FACTS number after the transformations a renderer
- * legitimately applies: rounding for display, and rate-to-percent scaling
- * (0.9247 shown as 92%, over_index 1.375 shown as 137%). Anything else is an
- * invented number.
- */
+
 function isGrounded(value: number, pool: Set<number>): boolean {
   const near = (a: number, b: number) => {
     if (a === b) return true;
     const scale = Math.max(1, Math.abs(b));
-    /* Tolerant enough for a rounded display of the same figure, tight enough that
-       a different figure of similar size does not slip through. */
+
     return Math.abs(a - b) <= Math.max(0.51, scale * 0.005);
   };
   for (const f of pool) {
@@ -169,7 +129,29 @@ function isGrounded(value: number, pool: Set<number>): boolean {
   return false;
 }
 
-/* ---------- the check ---------- */
+function collectStrings(node: unknown, into: { path: string; value: string }[], path = "") {
+  if (typeof node === "string") {
+    into.push({ path, value: node });
+    return;
+  }
+  if (Array.isArray(node)) {
+    node.forEach((el, i) => collectStrings(el, into, `${path}[${i}]`));
+    return;
+  }
+  if (node && typeof node === "object") {
+    for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
+      if (key === "basis") continue;
+      collectStrings(value, into, path ? `${path}.${key}` : key);
+    }
+  }
+}
+
+function stringsInSlot(slot: Record<string, unknown>): { path: string; value: string }[] {
+  const out: { path: string; value: string }[] = [];
+  collectStrings(slot, out);
+  return out;
+}
+
 
 const err = (slot: string, code: string, message: string): Finding => ({
   level: "error",
@@ -198,21 +180,17 @@ export function validateJudgment({
 
   const declaredSlots = recipe.slots.map((s) => s.id);
 
-  /* ---- structure: exactly the recipe's slots ---- */
   for (const id of declaredSlots) {
     if (!(id in judgment)) findings.push(err(id, "slot_missing", `the recipe declares slot "${id}" and the judgment omits it`));
   }
   for (const id of Object.keys(judgment)) {
-    /* `_`-prefixed keys are metadata, not slots — the recipe and FACTS use the
-       same convention for `_note` / `_source`. Skipped rather than rejected so a
-       file can carry provenance without failing structure. */
+
     if (id.startsWith("_")) continue;
     if (!declaredSlots.includes(id)) {
       findings.push(err(id, "slot_unknown", `"${id}" is not a slot in recipe ${recipe.recipe_id ?? "(unnamed)"} — the recipe owns structure`));
     }
   }
 
-  /* ---- per slot: the exact skill_fills, plus a basis ---- */
   for (const slot of recipe.slots) {
     const filled = judgment[slot.id];
     if (filled === undefined) continue;
@@ -234,7 +212,6 @@ export function validateJudgment({
       }
     }
 
-    /* ---- grounding: a basis of paths that actually resolve ---- */
     const basis = obj.basis;
     if (!Array.isArray(basis) || basis.length === 0) {
       findings.push(err(slot.id, "basis_absent", `slot "${slot.id}" carries no basis — grounding is mandatory, so this cannot render`));
@@ -245,25 +222,38 @@ export function validateJudgment({
           continue;
         }
         if (resolvePath(facts, p) === null) {
-          findings.push(err(slot.id, "basis_unresolved", `slot "${slot.id}" cites "${p}", which does not resolve in FACTS`));
+
+          const root = p.split(/[.[]/)[0];
+          if (declaredSlots.includes(root)) {
+            findings.push(
+              err(
+                slot.id,
+                "basis_is_judgment",
+                `slot "${slot.id}" cites "${p}", which is a field of the judgment rather than a path into FACTS — cite the facts that reading rested on`,
+              ),
+            );
+          } else {
+            findings.push(err(slot.id, "basis_unresolved", `slot "${slot.id}" cites "${p}", which does not resolve in FACTS`));
+          }
         }
       }
     }
 
-    /* ---- no invented numbers in any emitted prose ---- */
-    for (const [key, value] of Object.entries(obj)) {
-      if (typeof value !== "string") continue;
-      for (const n of numbersIn(value)) {
+    for (const text of stringsInSlot(obj)) {
+      for (const n of numbersIn(text.value)) {
         if (!isGrounded(n.value, pool)) {
           findings.push(
-            err(slot.id, "number_invented", `slot "${slot.id}" field "${key}" states ${n.raw}, which appears nowhere in FACTS`),
+            err(
+              slot.id,
+              "number_invented",
+              `slot "${slot.id}" field "${text.path}" states ${n.raw}, which appears nowhere in FACTS`,
+            ),
           );
         }
       }
     }
   }
 
-  /* ---- exactly one flag, never zero ---- */
   const flag = judgment.flag as Record<string, unknown> | undefined;
   if (flag && typeof flag === "object") {
     const wonBy = flag.won_by;
@@ -280,7 +270,6 @@ export function validateJudgment({
     }
   }
 
-  /* ---- tone may not exceed what the facts support ---- */
   const goal = judgment.goal as Record<string, unknown> | undefined;
   const tone = goal?.tone;
   const guardrails = Array.isArray(facts.guardrails) ? (facts.guardrails as Record<string, unknown>[]) : [];
@@ -303,7 +292,29 @@ export function validateJudgment({
     findings.push(err("goal", "tone_softens", `a guardrail is critical and tone is "${tone}" — a breach may not be softened`));
   }
 
-  /* ---- lead_mover and concentration must name things that exist ---- */
+  const factsGoal = (facts.goal ?? null) as Record<string, unknown> | null;
+  const targetAuthored = typeof factsGoal?.target === "number";
+  if (!targetAuthored) {
+    for (const slot of declaredSlots) {
+      const filled = judgment[slot];
+      if (typeof filled !== "object" || filled === null || Array.isArray(filled)) continue;
+      for (const text of stringsInSlot(filled as Record<string, unknown>)) {
+        const saysAbsent =
+          /\b(no|without|missing|not|unavailable|null)\b[^.]{0,40}\b(target|plan line|plan)\b/i.test(text.value) ||
+          /\b(target|plan line|plan)\b[^.]{0,40}\b(no|without|missing|not|unavailable|null)\b/i.test(text.value);
+        if (!saysAbsent && /\b(target|plan line|against plan|below plan|above plan)\b/i.test(text.value)) {
+          findings.push(
+            err(
+              slot,
+              "target_unauthored",
+              `slot "${slot}" field "${text.path}" mentions a target/plan line, but FACTS.goal.target is null`,
+            ),
+          );
+        }
+      }
+    }
+  }
+
   const operation = judgment.operation as Record<string, unknown> | undefined;
   if (operation) {
     const movements = Array.isArray(facts.movements) ? (facts.movements as Record<string, unknown>[]) : [];
@@ -320,7 +331,6 @@ export function validateJudgment({
         findings.push(err("operation", "segment_unknown", `concentration names segment "${segment}", absent from base_by_segment`));
       }
     }
-    /* `unusual` is a threshold claim about over_index, so it has to match one. */
     if (conc && conc.unusual === true) {
       const rows = Array.isArray(facts.concentration) ? (facts.concentration as Record<string, unknown>[]) : [];
       const row = rows.find((r) => r.movement === lead);
@@ -333,7 +343,45 @@ export function validateJudgment({
     }
   }
 
-  /* ---- the forward read: predictive needs a leading signal ---- */
+
+  const where = judgment.where as Record<string, unknown> | undefined;
+  const change = judgment.change as Record<string, unknown> | undefined;
+  if (where) {
+    const conc = where.concentration as Record<string, unknown> | undefined;
+    const segment = conc?.segment;
+    const base = (facts.base_by_segment ?? {}) as Record<string, number>;
+
+    if (typeof segment === "string" && segment !== "" && !(segment in base)) {
+      findings.push(err("where", "segment_unknown", `concentration names segment "${segment}", absent from base_by_segment`));
+    }
+
+    if (conc && conc.unusual === true && typeof segment === "string") {
+      const rows = Array.isArray(facts.changes) ? (facts.changes as Record<string, unknown>[]) : [];
+      const lead = rows.find((r) => r.name === change?.lead_change) ?? rows[0];
+      const split = (lead?.by_segment ?? null) as Record<string, number> | null;
+      const weight = base[segment];
+
+      if (!split || typeof split[segment] !== "number") {
+        findings.push(
+          err("where", "unusual_ungrounded", `concentration is marked unusual but the lead change carries no by_segment share for "${segment}"`),
+        );
+      } else if (typeof weight === "number" && weight > 0) {
+        const total = Object.values(split).reduce((sum, v) => sum + Math.abs(Number(v) || 0), 0);
+        const share = total > 0 ? Math.abs(split[segment]) / total : 0;
+        const overIndex = share / weight;
+        if (overIndex < 1.25) {
+          findings.push(
+            err(
+              "where",
+              "unusual_below_threshold",
+              `marked unusual at over-index ${overIndex.toFixed(2)} (${(share * 100).toFixed(1)}% of the change against ${(weight * 100).toFixed(1)}% of the book), below the 1.25 threshold`,
+            ),
+          );
+        }
+      }
+    }
+  }
+
   const coming = judgment.coming as Record<string, unknown> | undefined;
   if (coming) {
     if (coming.mode === "predictive" && (facts.leading === null || facts.leading === undefined)) {
@@ -345,9 +393,7 @@ export function validateJudgment({
         ),
       );
     }
-    /* The spec's hard limit: the forward read is always if-it-holds, never will.
-       A warning rather than an error, because it is a phrasing judgement and the
-       claim may still be grounded. */
+
     const phrasing = coming.phrasing;
     if (typeof phrasing === "string" && /\b(will|going to|expect to|is set to)\b/i.test(phrasing)) {
       findings.push(
@@ -356,7 +402,6 @@ export function validateJudgment({
     }
   }
 
-  /* ---- act may not exceed the recipe's cap, nor invent an entity ---- */
   const act = judgment.act as Record<string, unknown> | undefined;
   if (act && Array.isArray(act.ranked)) {
     const cap = recipe.slots.find((s) => s.id === "act")?.cap;
@@ -373,7 +418,6 @@ export function validateJudgment({
     }
   }
 
-  /* ---- a gap the judgment leaned on anyway is worth saying out loud ---- */
   if (Array.isArray(facts.gaps) && facts.gaps.length > 0) {
     findings.push(
       warn("*", "facts_have_gaps", `FACTS reports ${facts.gaps.length} gap(s); any slot resting on those fields is weaker than it looks`),

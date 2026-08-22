@@ -22,6 +22,9 @@ export default defineTool({
     totime: z.string().describe("ISO date, end of the window."),
     metric_name: z.string().optional(),
     metrics: z.array(z.string()).optional().describe("For funnel atoms: the ordered stage metrics."),
+    expected_rates: z.array(z.number().nullable()).optional().describe("For funnel atoms: expected conversion rates, one per stage, first usually null."),
+    context_graph_id: z.string().optional().describe("For saved funnel atoms: the finalized context graph id that owns the named funnel."),
+    funnel_name: z.string().optional().describe("For saved funnel atoms: the funnel key from get_decision_context."),
     dimension: z
       .string()
       .optional()
@@ -41,25 +44,20 @@ export default defineTool({
       };
     }
 
-    /* A breakdown atom with no slice is rejected by the service with a 400 the
-       mirror flattens into an opaque 500. The slice is not this caller's to
-       choose, though — the graph declares it — so it is resolved rather than
-       demanded back. */
+
     const needsDimension = q.dimension ? null : await dimensionRequiredBy(id, insight_type);
     let sliceNote: string | undefined;
     if (needsDimension) {
       const resolved = await resolveBreakdownDimension(needsDimension, q.metric_name);
       if ("error" in resolved) return { atom_id: id, ...resolved };
       q.dimension = resolved.dimension;
-      /* Stated, not silent: the answer is "by segment", and a reply that omits
-         which slice it broke the metric down by is missing half the finding. */
+
       sliceNote = `No dimension was given, so this is broken down by ${resolved.dimension} — ${resolved.from}. Say which slice the figures are by.`;
     }
 
     const result = await queryAtom(id, q);
     if (isFailure(result)) return { error: result.error, hint: result.hint };
-    /* Cataloged but unbuilt is a documented gap, not an outage — say which, or
-       the model will report an outage to the user. */
+
     if (isInProgress(result)) {
       return { atom_id: id, pending: true, error: result.message };
     }

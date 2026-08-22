@@ -7,18 +7,6 @@ import { useApp } from "@/lib/store";
 import { Block } from "@/components/Block";
 import { Skeleton } from "@/components/Skeleton";
 
-/**
- * A review thread's cards — one per step of the run that produced it.
- *
- * The order is the recipe's order and the count is the recipe's count, so a step
- * added to the skill file appears here without touching this component. Nothing
- * in this file decides what a thread contains.
- *
- * Every state a step can be in is drawn differently, because they are different
- * facts about the business and collapsing them is how a screen starts lying: a
- * step the service has not built is not a step that failed, and neither is a step
- * that ran against a window the warehouse has nothing for.
- */
 
 const CARD = (accent: string) =>
   s`background:var(--surface);border:1px solid var(--border);border-left:3px solid ${accent};border-radius:14px;padding:16px 18px`;
@@ -29,11 +17,7 @@ function Figure({ beat }: { beat: ReviewBeat }) {
   const f = beat.figure;
   if (!f) return null;
 
-  /* Colour follows GOOD/BAD, not up/down. A metric whose desired direction is
-     down — churned_mrr, contracted_mrr — improves by falling, and painting that
-     red because the number went down is the screen telling the reader the
-     opposite of the truth. Where the graph declares no desired direction, the
-     move is stated without colour rather than given a guessed one. */
+
   const dir =
     f.changeGood === true
       ? "var(--pos)"
@@ -59,9 +43,7 @@ function Figure({ beat }: { beat: ReviewBeat }) {
           <span className="num">{f.priorValue}</span>
         </div>
       ) : (
-        /* One period is a real answer, and saying so beats leaving a blank where
-           a comparison would be — the reader cannot otherwise tell whether the
-           step declined to compare or the screen forgot to show it. */
+
         <div style={s`font-size:13px;color:var(--ink-3);margin-top:6px`}>
           this step returned one period, so it states no change
         </div>
@@ -97,9 +79,7 @@ function Rows({ beat }: { beat: ReviewBeat }) {
         </div>
       ))}
       {!rows.some((r) => r.share) && rows.length > 1 && (
-        /* Shares are withheld when the rows are mixed-sign: there is no honest
-           denominator for "share of the total" when the total is a net of
-           opposing movements. Bars still compare, so say why the % is absent. */
+
         <div style={s`font-size:12px;color:var(--ink-3);margin-top:2px;line-height:1.5`}>
           These rows move in both directions, so no share of the total is shown —
           the bars compare their sizes.
@@ -178,8 +158,7 @@ export function ReviewBeats() {
   const build = deriveBuild("review", app.workflow, app.reveal);
 
   if (!run || run.status === "running") {
-    /* Skeletons at the recipe's length, so the thread does not resize when the
-       run lands — the count is known before the answers are. */
+
     return (
       <div style={s`display:flex;flex-direction:column;gap:12px`}>
         {Array.from({ length: Math.max(build.steps, 1) }, (_, i) => (
@@ -203,8 +182,7 @@ export function ReviewBeats() {
     );
   }
 
-  /* The order this thread's plan was confirmed in, when a plan built it. Absent
-     for a thread reached by URL, which falls back to the recipe's order. */
+
   const beats = deriveReviewBeats(
     run.steps,
     app.workflow,

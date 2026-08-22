@@ -18,7 +18,6 @@ import {
 } from "./AuthCard";
 import { GoogleButton } from "./GoogleButton";
 
-/** New accounts land on Atlas, which is where the first-run teaching header lives. */
 const FIRST_RUN_LANDING = "/atlas?welcome=1";
 
 export function RegisterForm() {
@@ -64,8 +63,6 @@ export function RegisterForm() {
       return;
     }
 
-    // With "Confirm email" on (the Supabase default) no session comes back and
-    // the user must click the link first. With it off, they are signed in now.
     if (data.session) {
       router.replace(FIRST_RUN_LANDING);
       router.refresh();

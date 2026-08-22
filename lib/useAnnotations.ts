@@ -2,12 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-/**
- * The prototype gated some UI on a `showAnnotations` prop — a design-review
- * overlay (the black meta strip, and the family/owner/status row on Atlas
- * cards), explicitly not product chrome. The export defaulted it off, so it
- * ships off here too and is opt-in per URL: ?annotations=1
- */
+
 export function useAnnotations(): boolean {
   const [on, setOn] = useState(false);
   useEffect(() => {

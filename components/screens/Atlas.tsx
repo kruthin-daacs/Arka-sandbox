@@ -5,7 +5,6 @@ import { deriveBands, deriveLevels } from "@/lib/derive";
 import { useApp } from "@/lib/store";
 import { useAnnotations } from "@/lib/useAnnotations";
 
-/** Screen 1 — the whole business, top to bottom. Every altitude has openable nodes. */
 export function Atlas() {
   const app = useApp();
   const annotations = useAnnotations();
@@ -16,7 +15,6 @@ export function Atlas() {
     <div
       style={s`max-width:1160px;margin:0 auto;padding:26px 26px 80px;animation:vFade .4s ease both`}
     >
-      {/* first-run teaching header (shown once, never again) */}
       {app.firstRunAtlas && (
         <div
           style={s`display:flex;align-items:center;gap:12px;background:var(--accent-bg);border:1px solid var(--accent-bd);border-radius:13px;padding:13px 16px;margin-bottom:18px`}
@@ -37,7 +35,6 @@ export function Atlas() {
         </div>
       )}
 
-      {/* altitude breadcrumb + level selector */}
       <div
         style={s`display:flex;align-items:center;justify-content:space-between;margin-bottom:6px`}
       >
@@ -82,10 +79,8 @@ export function Atlas() {
         </div>
       </div>
 
-      {/* Bands — nesting drawn between them */}
       {bands.map((b) => (
         <div key={b.altitude}>
-          {/* how this band's nodes feed the altitude above (goal-of-one = input-of-next) */}
           {b.feedsUp && (
             <div
               style={s`display:flex;align-items:center;gap:10px;padding:11px 3px 7px`}
@@ -111,7 +106,6 @@ export function Atlas() {
             data-band={b.altitude}
             style={s`margin-top:10px;background:${b.bandBg};border:1px solid ${b.bandBd};border-left:${b.bandRule};border-radius:14px;padding:12px 12px 14px;box-shadow:${b.bandShadow};scroll-margin-top:20px`}
           >
-            {/* band header: altitude · one-word sense · standing marker */}
             <div
               style={s`display:flex;align-items:center;gap:10px;padding:0 3px 9px`}
             >
@@ -162,9 +156,6 @@ export function Atlas() {
                       style={s`width:12px;height:12px;border-radius:50%;background:${n.dot};border:${n.dotBorder};box-shadow:${n.dotHalo};margin-top:4px;flex-shrink:0`}
                     />
                     <div style={s`flex:1;min-width:0`}>
-                      {/* The node's emphasis is already carried by its own
-                          weight, dot and halo — the "this loop" badge on top of
-                          that was labelling what the card was already saying. */}
                       <div
                         style={s`display:flex;align-items:center;gap:7px;flex-wrap:wrap`}
                       >

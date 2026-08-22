@@ -21,10 +21,7 @@ export default defineTool({
     if (isFailure(result)) return { error: result.error, hint: result.hint };
 
     const run = result as SkillRun;
-    /* Flattened for an 8B model: the raw run nests each step's rows under
-       `data`, which buries the questions and their status in a wall of numbers.
-       `reading` is a POINTER ("h1"), so the sentence is resolved here — handing
-       the model the literal string "h1" would get it quoted back verbatim. */
+
     return {
       skill: run.skill_name,
       space: run.space_name,

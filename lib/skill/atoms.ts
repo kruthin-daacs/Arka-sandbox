@@ -1,17 +1,9 @@
 "use client";
 
-/**
- * Asking one question of the model, through /api/atoms/{query,materialize}.
- *
- * `query` computes; `materialize` computes AND persists, which is what promoting
- * an answer means — a promoted answer has to outlive the session, so it cannot
- * live only in React state.
- */
 
 export interface AtomResult {
   data: unknown;
   error: string | null;
-  /** The atom is in the catalogue but has no computation wired up yet. */
   pending?: boolean;
   insightType?: string;
   instanceId?: string;
@@ -60,13 +52,7 @@ export async function askAtom(
   }
 }
 
-/**
- * A graph's declared cadence as the timegrain the mirror expects.
- *
- * Kept here rather than reusing `grainFor` from lib/insight/kinds.ts, which
- * returns da-insight-sdk's `TimeGrain` enum — importing that would pull the whole
- * chart SDK into the store for a three-way string mapping.
- */
+
 export function cadenceToGrain(cadence: string | null): string {
   switch ((cadence ?? "").toLowerCase()) {
     case "daily":
@@ -78,7 +64,6 @@ export function cadenceToGrain(cadence: string | null): string {
   }
 }
 
-/** Formats a number the way the rest of the app does — terse, never padded. */
 function num(value: unknown): string {
   if (typeof value !== "number" || !Number.isFinite(value)) return String(value);
   const abs = Math.abs(value);
@@ -86,22 +71,13 @@ function num(value: unknown): string {
   return value.toLocaleString(undefined, { maximumFractionDigits: 2 });
 }
 
-/**
- * Turn an atom result into a sentence for the deepening panel.
- *
- * MOST ATOMS RETURN NO PROSE. Only the funnel atom writes `h*_interpretation`;
- * summary, delta and contributor answer with bare rows. So this prefers the
- * service's own sentence when there is one and otherwise reports the figures
- * plainly, labelled as figures. It never narrates them — "activation slipped
- * because of self-serve" is a claim only the model may make.
- */
+
 export function summarizeAtom(result: AtomResult): string {
   if (result.error) return result.error;
 
   const data = result.data;
   if (data === null || data === undefined) return "The atom returned nothing for this window.";
 
-  /* The service's own reading, headline tier first. */
   if (!Array.isArray(data) && typeof data === "object") {
     const record = data as Record<string, unknown>;
     for (const key of ["h1_interpretation", "h2_interpretation", "h3_interpretation"]) {

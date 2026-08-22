@@ -1,31 +1,5 @@
 #!/usr/bin/env node
-/**
- * Check a skill file before trusting the screen.
- *
- *   node --env-file=.env.local tools/check-skill.mjs            # every skill, every workflow
- *   node --env-file=.env.local tools/check-skill.mjs revenue    # one skill, run for real
- *
- * Editing a skill is editing a YAML file, and the two mistakes that file invites
- * are silent on screen. A `target:` naming something the graph does not declare
- * comes back "unavailable"; an `atom:` the engine will not run comes back with a
- * validation error — and the plan overlay draws both as an ordinary beat, so six
- * dead steps look exactly like six live ones until you read the numbers.
- *
- * So this checks the two things separately, and says which it is:
- *
- *   RESOLVE — does every `target` point at something this graph declares? Pure
- *             lookup against the graph's own dcg_config, no queries, instant.
- *   RUN     — does each step actually answer? One real warehouse query per step,
- *             which is the only way to catch "the atom needs a dimension" or a
- *             metric whose SQL is broken.
- *
- * It also prints which skill each WORKFLOW resolves to, because that mapping is
- * the one that produced a Revenue plan made of Activation questions: the service
- * ships `review` named "Accounting for Activation", and a workflow with no skill
- * of its own falls back to it.
- *
- * Exits 1 if anything failed, so it works as a pre-commit check as-is.
- */
+
 import { getDecision, getSkill, isFailure, listSkills } from "../lib/context/client.ts";
 import { resolveWorkflows, isMiss } from "../lib/context/workflows.ts";
 
@@ -37,20 +11,13 @@ const red = (s) => `\x1b[31m${s}\x1b[0m`;
 
 const WORKFLOWS = ["revenue", "activation"];
 
-/** Mirrors resolveSkillFor in lib/context/compose.ts — a skill named for the
- *  workflow wins, else the generic `review`. Kept in step with that function by
- *  hand; if they drift, this tool lies about what the app will do. */
+
 function resolveSkillFor(workflow, available) {
   if (available.has(workflow)) return workflow;
   return available.has("review") ? "review" : null;
 }
 
-/**
- * Does this target resolve against the graph? Same grammar as the service's
- * resolve_target, reimplemented because the answer has to be available without
- * running a query — a run takes seconds per step and this is the check you want
- * on every save.
- */
+
 function resolveTarget(dcg, target) {
   if (!target) return { ok: false, why: "no target declared" };
   if (target === "goal_metric") {
@@ -92,7 +59,7 @@ function resolveTarget(dcg, target) {
   return { ok: false, why: `'${target}' is not a target the service understands` };
 }
 
-/** A step's readings, if the atom produced any. `reading:` only names which to show. */
+
 function readingsIn(step) {
   const data = step.data;
   if (!data || Array.isArray(data)) return [];
@@ -115,7 +82,6 @@ if (isFailure(resolvedWorkflows)) {
   process.exit(1);
 }
 
-/* ---------- which skill each screen will use ---------- */
 
 console.log(bold("\nWhich skill each workflow runs"));
 const graphs = {};
@@ -143,7 +109,6 @@ for (const wf of WORKFLOWS) {
   }
 }
 
-/* ---------- each skill, checked ---------- */
 
 for (const summary of listed) {
   const name = summary.skill_name;
@@ -156,9 +121,7 @@ for (const summary of listed) {
     continue;
   }
 
-  /* Check against the graph this skill will actually be run on. A skill is
-     space-agnostic, so "does this target resolve" has no answer in the
-     abstract — only against a graph. */
+
   const wf = WORKFLOWS.find((w) => resolveSkillFor(w, available) === name);
   const binding = wf ? graphs[wf] : null;
 
@@ -200,7 +163,6 @@ for (const summary of listed) {
         )}`,
       );
     }
-    /* `dimension:` is a second target and fails the same silent way. */
     if (step.dimension) {
       const d = resolveTarget(dcg, step.dimension);
       if (!d.ok) {
@@ -215,8 +177,7 @@ for (const summary of listed) {
     continue;
   }
 
-  /* One real query per step. Slow on purpose: this is the half that catches
-     "the atom needs a dimension", which no amount of target-checking sees. */
+
   console.log(dim(`\n  RUN — one real query per step, ${skill.cadence ?? "?"} grain`));
   const from = dcg.fromtime;
   const to = dcg.totime;

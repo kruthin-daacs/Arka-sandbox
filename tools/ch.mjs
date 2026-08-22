@@ -1,15 +1,5 @@
 #!/usr/bin/env node
-/**
- * Query ClickHouse from the shell, reading credentials out of .env.local so no
- * secret ever appears in a command line or a transcript.
- *
- *   node tools/ch.mjs "SELECT 1"              -> TSV with a header
- *   node tools/ch.mjs --json "SELECT 1"       -> JSON rows
- *   echo "SELECT 1" | node tools/ch.mjs       -> SQL on stdin, for long queries
- *
- * Read-only by construction: anything that is not a SELECT/WITH/SHOW/DESCRIBE
- * is refused here, so a typo in a generated query cannot mutate the warehouse.
- */
+
 import { readFileSync } from "node:fs";
 
 function env() {
@@ -20,8 +10,7 @@ function env() {
   }
   const missing = ["CLICKHOUSE_URL", "CLICKHOUSE_USER", "CLICKHOUSE_DATABASE"]
     .filter((k) => !out[k]);
-  /* .env.local has been overwritten with .env.example's placeholder once
-     already; a DNS error 30s later is a poor way to find that out. */
+
   if ((out.CLICKHOUSE_URL ?? "").includes("your-clickhouse-host")) {
     console.error("CLICKHOUSE_URL in .env.local is still the placeholder host");
     process.exit(2);

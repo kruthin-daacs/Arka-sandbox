@@ -5,18 +5,21 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "build:check": "NEXT_DIST_DIR=.next-build next build",
     "start": "next start",
     "lint": "next lint",
     "facts": "node --env-file=.env.local tools/dump-facts.mjs",
     "validate": "node tools/validate.mjs",
-    "bench": "node tools/bench.mjs"
+    "bench": "node tools/bench.mjs",
+    "worker": "node --env-file=.env.local tools/run-worker.mjs",
+    "subagent": "node --env-file=.env.local tools/run-subagent.mjs"
   },
   "dependencies": {
+    "@openrouter/ai-sdk-provider": "^3.0.0",
     "@supabase/ssr": "^0.12.4",
     "@supabase/supabase-js": "^2.112.2",
     "@vercel/connect": "0.4.3",
     "ai": "^7.0.66",
-    "ai-sdk-ollama": "^4.1.0",
     "da-insight-sdk": "^1.0.46",
     "eve": "^0.38.3",
     "next": "15.1.11",
@@ -28,6 +31,8 @@
     "@types/node": "^22",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^15.1.11",
     "typescript": "^5"
   },
   "engines": {

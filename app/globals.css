@@ -1,37 +1,21 @@
-/* Structure ported from the prototype's <helmet> block; palette is the
-   "Ink & Slate" token set below. */
 
-/* ==========================================================================
-   PALETTE — the single source of truth. Retune the product's colour by
-   editing this block; nothing else hardcodes a hex.
 
-   Two rules keep it professional:
-   1. ONE accent hue. The prototype ran six (blue, magenta, red, green, amber,
-      indigo) which is what made it read as generic. Magenta and indigo both
-      collapse into --accent here.
-   2. Colour carries data meaning only. Positive / caution / negative are
-      reserved for what the numbers are doing. Everything structural is neutral.
-   ========================================================================== */
 
 :root {
-  /* surfaces — cool neutral, tight value steps */
   --canvas: #f7f8fa;
   --surface: #ffffff;
   --surface-2: #f4f6f8;
   --sunk: #f9fafb;
   --fill: #eff1f4;
 
-  /* borders — three weights, no warm tints */
   --border: #e4e7eb;
   --border-2: #eef0f3;
   --border-3: #d6dae0;
 
-  /* text */
   --ink: #0f141a;
   --ink-2: #59626f;
   --ink-3: #8a929d;
 
-  /* accent — the only non-semantic hue in the product */
   --accent: #1b4fd8;
   --accent-2: #1740b0;
   --accent-deep: #17307a;
@@ -39,16 +23,12 @@
   --accent-bd: #cbd8f7;
   --accent-wash: #f8fafe;
 
-  /* make — the create hue, carried over from the design file's magenta. Reserved
-     for the affordances that bring something new into being (＋ new, and the
-     button that commits a plan), so "start something" never reads as the same
-     gesture as "go somewhere". */
+
   --make: #a03a8c;
   --make-2: #8a3078;
   --make-bg: #f6eaf3;
   --make-bd: #e7c9de;
 
-  /* semantic — desaturated, print-legible */
   --pos: #0b7a57;
   --pos-dot: #128a62;
   --pos-bg: #eaf5f0;
@@ -67,22 +47,18 @@
 
   --flash: #fef6e0;
 
-  /* chart marks — neutral by design. A bridge's opening and closing balances
-     are not "good" or "bad", and neither is a segment's share of a mover, so
-     they are drawn in graded neutrals and only the movers carry semantic hue. */
+
   --mark-base: #c1c7d1;
   --mark-flat: #aeb4bd;
   --seg-1: #47536b;
   --seg-2: #8590a5;
   --seg-3: #c3c9d5;
 
-  /* elevation — shallower and tighter than the prototype's 24-64px drops */
   --shadow-sm: 0 1px 2px rgba(15, 20, 26, 0.05);
   --shadow-md: 0 2px 6px rgba(15, 20, 26, 0.06), 0 1px 2px rgba(15, 20, 26, 0.04);
   --shadow-lg: 0 10px 24px rgba(15, 20, 26, 0.09), 0 2px 6px rgba(15, 20, 26, 0.05);
   --shadow-panel: 0 18px 44px rgba(15, 20, 26, 0.13);
 
-  /* annotation strip (design-review overlay, not product chrome) */
   --strip: #10151b;
   --strip-2: #1b212a;
   --strip-bd: #2a313c;
@@ -128,16 +104,14 @@ button {
   background: var(--accent-bd);
 }
 
-/* --font-data: figures only (fixed-width numeric data where alignment matters).
-   Language never uses this. */
+
 .num {
   font-family: var(--font-data);
   font-feature-settings: "tnum" 1;
   letter-spacing: -0.01em;
 }
 
-/* The prototype used inline style-hover="..." attributes, which have no JSX
-   equivalent. Those hovers are reproduced here as real CSS rules. */
+
 .hov-row:hover {
   background: var(--fill) !important;
 }
@@ -211,8 +185,7 @@ button {
   }
 }
 
-/* A block landing on a screen that is being built. Slower and taller than
-   beatIn: this is a card being placed, not a line appearing. */
+
 @keyframes blockIn {
   from {
     opacity: 0;
@@ -241,15 +214,7 @@ button {
   }
 }
 
-/* ==========================================================================
-   BEING BUILT — the visual grammar for a screen Arka is still assembling.
 
-   Two rules, both about not lying to the reader:
-   1. A block that isn't built yet occupies the shape it will occupy. Nothing
-      jumps when it resolves, because the ghost is the same size as the answer.
-   2. Nothing shimmers that isn't actually pending. The sweep is a claim that
-      work is happening.
-   ========================================================================== */
 @keyframes shimmer {
   0% {
     background-position: 200% 0;
@@ -259,8 +224,7 @@ button {
   }
 }
 
-/* A pending bar of any size. Wider bars sweep at the same rate, so a block of
-   them reads as one surface being filled in rather than N racing animations. */
+
 .sk {
   border-radius: 6px;
   background: linear-gradient(
@@ -275,9 +239,7 @@ button {
   animation: shimmer 1.8s linear infinite;
 }
 
-/* The status line's own text, lit by a highlight travelling along it — the one
-   place in the product where type itself animates, reserved for the sentence
-   that says work is in flight. */
+
 .think {
   background: linear-gradient(
     90deg,
@@ -294,8 +256,7 @@ button {
   animation: shimmer 2.4s linear infinite;
 }
 
-/* The working mark: a soft ring that breathes rather than a spinner. A spinner
-   says "wait"; this says "being made". */
+
 @keyframes orbPulse {
   0%,
   100% {
@@ -333,17 +294,7 @@ button {
   }
 }
 
-/* ==========================================================================
-   CRAFTING — written text arrives written, word by word, with a caret at the
-   edge of what has been said so far. Used wherever Arka is composing prose
-   rather than restating a number: the lead read on a surface, the beats of a
-   plan while it assembles, the analyst voice in a thread.
 
-   Word-level rather than character-level on purpose: a per-character
-   typewriter re-lays out the line on every frame, which reflows the whole
-   paragraph and reads as a stutter. Revealing whole words keeps the final
-   layout from the first frame.
-   ========================================================================== */
 @keyframes wordIn {
   from {
     opacity: 0;
@@ -355,8 +306,7 @@ button {
   }
 }
 
-/* One iteration = one blink, and the last keyframe is "gone" — so the caret
-   holds itself invisible once the line has finished writing. */
+
 @keyframes caretBlink {
   0%,
   45% {
@@ -369,7 +319,6 @@ button {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  /* Pending is still shown as pending — it just holds still. */
   .sk,
   .think {
     animation: none !important;
@@ -379,7 +328,6 @@ button {
     -webkit-text-fill-color: var(--ink-2);
   }
 
-  /* The words are already in place; only the arrival is dropped. */
   .crafted * {
     animation: none !important;
     opacity: 1 !important;

@@ -1,15 +1,6 @@
 import { s } from "@/lib/css";
 
-/**
- * The shape of a block before it has been built.
- *
- * Each shape is a ghost of a specific block on a specific screen — a metric
- * card has a big number's worth of height, a bridge has a chart's worth, a
- * worklist has three rows. That is the whole point: when the real block lands,
- * nothing moves. A generic grey rectangle would make the screen jump twice
- * (once to reserve, once to correct) and would tell the reader nothing about
- * what is coming.
- */
+
 export type SkeletonShape =
   "read" | "metric" | "chart" | "rows" | "funnel" | "row" | "thin";
 
@@ -20,7 +11,6 @@ function bar(w: string, h = 10) {
   return s`display:block;width:${w};height:${h}px`;
 }
 
-/** A stack of pending text lines. */
 function Lines({
   widths,
   h = 10,
@@ -41,7 +31,6 @@ function Lines({
 
 export function Skeleton({ shape }: { shape: SkeletonShape }) {
   if (shape === "read") {
-    /* the synthesized read: a status pill, a headline, a line of prose, an action */
     return (
       <div
         style={s`${CARD};border-left:3px solid var(--border-3);padding:16px 18px`}
@@ -60,7 +49,6 @@ export function Skeleton({ shape }: { shape: SkeletonShape }) {
   }
 
   if (shape === "metric") {
-    /* a level and its guardrails */
     return (
       <div style={s`${CARD};padding:18px 20px`}>
         <span
@@ -89,7 +77,6 @@ export function Skeleton({ shape }: { shape: SkeletonShape }) {
   }
 
   if (shape === "chart") {
-    /* the movement bridge, with the mover columns it will draw */
     return (
       <div
         style={s`background:var(--sunk);border:1px solid var(--border);border-radius:14px;padding:16px 18px`}
@@ -124,11 +111,9 @@ export function Skeleton({ shape }: { shape: SkeletonShape }) {
   }
 
   if (shape === "rows") {
-    /* the worklist: a header and the rows under it */
     return (
       <div
-        /* No align-self: the Revenue grid already starts its cells, and in the
-           Activation column a shrink-to-fit ghost would be a narrow sliver. */
+
         style={s`${CARD};border-top:2px solid var(--border-3)`}
       >
         <div
@@ -154,7 +139,6 @@ export function Skeleton({ shape }: { shape: SkeletonShape }) {
   }
 
   if (shape === "funnel") {
-    /* two motions, six steps each */
     return (
       <div
         style={s`background:var(--sunk);border:1px solid var(--border);border-radius:14px;padding:16px 18px`}
@@ -187,7 +171,6 @@ export function Skeleton({ shape }: { shape: SkeletonShape }) {
   }
 
   if (shape === "thin") {
-    /* a footnote row */
     return (
       <div
         style={s`background:var(--sunk);border:1px solid var(--border);border-radius:14px;padding:13px 16px;display:flex;align-items:center;gap:11px`}
@@ -201,7 +184,6 @@ export function Skeleton({ shape }: { shape: SkeletonShape }) {
     );
   }
 
-  /* "row" — one beat of a thread: its number, its question, its answer */
   return (
     <div style={s`${CARD};padding:16px 18px`}>
       <div

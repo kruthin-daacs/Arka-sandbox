@@ -1,23 +1,12 @@
 "use client";
 
-/**
- * The bench — where judgment gets tuned without a warehouse or a model.
- *
- * The whole point is that the Validator is a PURE function, so it runs here in the
- * browser on every keystroke. Edit a FACTS value or a judgment field and the
- * verdict updates instantly: no capture, no inference, no round trip. That is what
- * makes this usable by someone who is not going to run a terminal.
- *
- * It deliberately does NOT run the model. Judgment is slow, non-deterministic and
- * currently unreliable at 8B; mixing it in would make every experiment wait on it.
- * A judgment is loaded from a file (or pasted), and the question this page answers
- * is "would this render, and why not" — which is the question the criteria are
- * tuned against.
- */
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { s } from "@/lib/css";
 import { validateJudgment, type Facts, type Judgment, type Recipe } from "@/lib/lab/validate";
+import { platingPlan } from "@/lib/agents/render";
+import { PlatedSurface } from "@/components/plated/PlatedSurface";
 
 interface Listing {
   facts: string[];
@@ -34,7 +23,7 @@ async function load(path: string): Promise<unknown> {
   return body.content;
 }
 
-/** Parses an edited textarea, keeping the syntax error rather than throwing it away. */
+
 function parse<T>(text: string): { value: T | null; error: string | null } {
   try {
     return { value: JSON.parse(text) as T, error: null };
@@ -87,7 +76,6 @@ export default function LabPage() {
   const factsParsed = useMemo(() => parse<Facts>(factsText), [factsText]);
   const judgmentParsed = useMemo(() => parse<Judgment>(judgmentText), [judgmentText]);
 
-  /* The whole bench in one line: pure, synchronous, re-runs on every edit. */
   const verdict = useMemo(() => {
     if (!recipe || !factsParsed.value || !judgmentParsed.value) return null;
     try {
@@ -107,8 +95,7 @@ export default function LabPage() {
     }
   }, [recipe, factsParsed.value, judgmentParsed.value]);
 
-  /* A few derived readouts, so a FACTS edit shows its consequence before the
-     verdict does — over_index is the number the surprise test turns on. */
+
   const readout = useMemo(() => {
     const f = factsParsed.value;
     if (!f) return null;
@@ -125,6 +112,20 @@ export default function LabPage() {
       gaps: Array.isArray(f.gaps) ? (f.gaps as string[]) : [],
     };
   }, [factsParsed.value]);
+
+
+  const plan = useMemo(() => {
+    if (!recipe || !factsParsed.value) return null;
+    try {
+      return platingPlan({
+        recipe,
+        facts: factsParsed.value,
+        judgment: verdict?.ok ? judgmentParsed.value : null,
+      });
+    } catch {
+      return null;
+    }
+  }, [recipe, factsParsed.value, judgmentParsed.value, verdict?.ok]);
 
   const label = s`font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-2);margin-bottom:6px`;
   const box = s`background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px 16px`;
@@ -184,8 +185,6 @@ export default function LabPage() {
         </div>
       </div>
 
-      {/* Verdict first: it is the answer, and it must not require scrolling past
-          two editors to reach. */}
       {verdict && (
         <div
           style={{ ...box, ...s`margin-bottom:18px;border-color:${verdict.ok ? "var(--pos-bd)" : "var(--neg-bd)"};background:${verdict.ok ? "var(--pos-bg)" : "var(--neg-bg)"}` }}
@@ -210,6 +209,20 @@ export default function LabPage() {
               </div>
             ))}
           </div>
+        </div>
+      )}
+
+      {plan && (
+        <div style={{ ...box, ...s`margin-bottom:18px` }}>
+          <div style={s`display:flex;align-items:baseline;gap:10px;margin-bottom:14px`}>
+            <div style={label}>Plated</div>
+            <div style={s`font-family:var(--font-data);font-size:11px;color:var(--ink-3)`}>
+              {plan.recipeId}
+              {plan.noun ? ` · ${plan.noun}` : ""}
+              {verdict && !verdict.ok ? " · judgment withheld" : ""}
+            </div>
+          </div>
+          <PlatedSurface plan={plan} rejected={Boolean(verdict && !verdict.ok)} />
         </div>
       )}
 

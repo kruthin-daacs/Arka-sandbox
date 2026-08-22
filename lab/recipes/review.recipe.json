@@ -1,0 +1,46 @@
+{
+  "_note": "RECIPE SPEC for the Review thread — the account of one period against the one before it. Thin: every figure it plates is already in the surface FACTS, reorganised by lib/agents/subagents/review.ts into `changes` with precomputed deltas. Reuses the surface's atoms deliberately; a review that drew different components from the same numbers would read as a different set of facts.",
+  "recipe_id": "account.review",
+  "shape": "account",
+  "kind": "thread",
+  "applies_to_workflows": ["revenue_engine", "pnl", "expansion"],
+  "opened_by": "thread",
+  "noun_from": "scope.metric",
+  "slots": [
+    {
+      "id": "change",
+      "question_voice": "What changed in {noun}?",
+      "atoms": ["waterfall"],
+      "queries": ["changes"],
+      "skill_fills": ["lead_change", "direction", "phrasing"]
+    },
+    {
+      "id": "where",
+      "question_voice": "Where did the change sit?",
+      "atoms": ["composition-split", "entity-labels"],
+      "queries": ["changes.by_segment", "base_by_segment"],
+      "skill_fills": ["concentration", "phrasing"]
+    },
+    {
+      "id": "standing",
+      "question_voice": "Where does that leave {noun}?",
+      "atoms": ["goal-readout", "guardrail-row"],
+      "queries": ["goal", "guardrails"],
+      "skill_fills": ["tone", "phrasing"]
+    },
+    {
+      "id": "pattern",
+      "question_voice": "Is this new?",
+      "atoms": ["trend-line"],
+      "queries": ["trend"],
+      "skill_fills": ["recurring", "phrasing"]
+    },
+    {
+      "id": "flag",
+      "atoms": ["flag-callout"],
+      "selected_by": "salience_rule",
+      "skill_fills": ["slot", "won_by", "one_liner"]
+    }
+  ],
+  "render_order": ["flag", "change", "where", "standing", "pattern"]
+}

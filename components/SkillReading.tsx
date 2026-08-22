@@ -1,30 +1,10 @@
 "use client";
 
 import { s } from "@/lib/css";
-import { readingsOf, unimplementedOf, type SkillStep } from "@/lib/skill/run";
+import { readingsOf, unimplementedOf } from "@/lib/skill/run";
 import { useApp } from "@/lib/store";
 
-/**
- * What the skill run concluded — the "what does it mean" on a thread.
- *
- * This replaces a hardcoded "Not composed." paragraph on every thread. The
- * paragraph was accurate when nothing called `runSkill`; now the run happens, so
- * the screen reports what it actually got back.
- *
- * FOUR DISTINCT STATES, kept distinct on purpose. The old copy collapsed all of
- * them into one sentence, which meant a real failure and a service gap looked
- * identical:
- *
- *   running          — the run is in flight
- *   error            — the run failed, or no skill is declared for this thread
- *   no reading       — the run SUCCEEDED and wrote no conclusion (the common case)
- *   reading          — the service's own sentences, verbatim
- *
- * "no reading" is the one worth being careful about. Five of the six steps of the
- * review skill return figures with `reading: null` — only the funnel atom writes
- * an interpretation. So a green run legitimately yields one sentence, and
- * inventing prose for the other five is exactly what this app must not do.
- */
+
 export function SkillReading({ expect }: { expect: string }) {
   const app = useApp();
   const run = app.skillRun;
@@ -92,8 +72,6 @@ export function SkillReading({ expect }: { expect: string }) {
           </div>
         </div>
       ))}
-      {/* Which steps produced no conclusion is part of the answer — it says how
-          complete the reading is, rather than implying these were all of them. */}
       {readings.length < run.steps.length && (
         <div style={s`font-size:12px;color:var(--ink-3);margin-top:4px;line-height:1.5`}>
           {readings.length} of {run.steps.length} steps wrote a conclusion

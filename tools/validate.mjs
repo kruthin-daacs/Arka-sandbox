@@ -1,12 +1,5 @@
 #!/usr/bin/env node
-/**
- * Run the Validator over a judgment. Pure — no servers, no model, no network.
- *
- *   node tools/validate.mjs lab/fixtures/revenue/2025-06.facts.json \
- *                           lab/expected/revenue/2025-06.judgment.json
- *
- * Exits 1 when the judgment would be rejected, so it works in CI as-is.
- */
+
 import { readFileSync } from "node:fs";
 import { validateJudgment } from "../lib/lab/validate.ts";
 

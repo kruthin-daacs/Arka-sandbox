@@ -1,6 +1,6 @@
 import type { IconType } from "@/lib/derive";
 
-/** Ported from the prototype's `typeIcon()`, which built these with React.createElement. */
+
 export function ThreadIcon({ type }: { type: IconType }) {
   const common = {
     width: 15,

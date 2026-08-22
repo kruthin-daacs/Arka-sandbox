@@ -56,14 +56,20 @@ Two inputs arrive alongside these instructions in every call:
 | path | meaning |
 |---|---|
 | `goal.value` · `.target` · `.prior` | MRR now · its plan line · last period |
-| `guardrails[].status` | precomputed `nominal` / `watchful` / `critical` |
+| `guardrails[].status` | precomputed verdict. **`nominal` or `critical` only** — the graph authors one threshold per guardrail and no warn band, so `watchful` cannot occur here |
+| `guardrails[].threshold` · `.direction` | the authored line and which side of it is good (`up`/`down`) |
+| `guardrails[].status_basis` | why that verdict — quote it in a basis, never as a figure |
 | `movements[].value` · `.kind` · `.prior_value` | each mover · add/subtract · vs last period |
 | `movements[].by_segment` | the mover split across segments |
 | `base_by_segment` | each segment's share of the book |
 | `concentration[].over_index` | `share_of_mover ÷ share_of_base` (precomputed) |
-| `trend[metric][]` | the series, for the forward read |
-| `leading` | a leading signal if one exists (`null` for Revenue) |
-| `act_candidates[]` | at-risk entities · signal · `value_at_risk` |
+| `trend[churned_mrr][]` | one named series — **substitute the metric you mean; `metric` is not a key** |
+| `leading.name` · `.leads` | the leading metric, and the metric it is an early signal FOR |
+| `leading.value` · `.prior` | where it stands and where it stood |
+| `leading.series[]` | its points — **a slope needs three; fewer means name it, do not read a direction** |
+| `act_candidates[].entity` · `.signal` | who, and the authored rule's label |
+| `act_candidates[].signal_value` · `.signal_threshold` | the figure that tripped the rule, and the line it crossed |
+| `act_candidates[].value_at_risk` | exposure. **`null` means the entity has no live MRR** (it already churned) — say so, never print it as zero |
 
 ---
 
@@ -91,14 +97,21 @@ candidate** for §4.
 
 **coming** — `surface`, `mode`, `flag_candidate`, `phrasing`
 - If `leading` present **and** diverging from goal → `surface:true`, `mode:"predictive"`.
+  Diverging means the signal and the goal point opposite ways — seats falling while MRR
+  rises is the case this exists for. Say it as *if-it-holds*, never as *will*.
 - Else read `trend` for the lead mover: adverse slope beyond a small threshold → `surface:true`,
   `mode:"directional"`, phrased *if-it-holds* (never as certainty). Else `surface:false`.
 - `flag_candidate` = true only for a *predictive* diverging signal (a mere trend is directional).
 
 **act** — `ranked`
-- Order `act_candidates` by `value_at_risk × urgency` (renewal_soon, usage_drop > seat_limit);
-  keep the RECIPE's cap. Per row, one imperative `verb` from the signal
-  (`usage_drop`→"reach out", `seat_limit`→"upgrade", `renewal_soon`→"assign").
+- `act_candidates` arrives **already ordered by exposure**, biggest first, and the RECIPE
+  caps how many survive. Keep that order unless a smaller row is genuinely more urgent, and
+  never add an entity: one the list does not carry is rejected before it renders.
+- One imperative `verb` per row, taken from the signal the row actually tripped —
+  `low_utilisation` → "reach out", `churning` → "win back". A signal you were not given has
+  no verb; do not invent one from the entity's name.
+- A row whose `value_at_risk` is `null` has nothing left to save. It may still be worth a
+  call, but it must not be ranked above live exposure on the strength of a dash.
 
 **flag** — §4.
 

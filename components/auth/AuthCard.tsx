@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 
 import { s } from "@/lib/css";
 
-/** Shared shell for /login and /register — same card the prototype used. */
 export function AuthCard({ children }: { children: ReactNode }) {
   return (
     <div style={s`min-height:100vh;display:flex;align-items:center;justify-content:center;background:var(--canvas);padding:24px`}>
@@ -32,7 +31,6 @@ export const primaryButton = s`width:100%;margin-top:16px;background:var(--ink);
 
 export const footerNote = s`font-size:13px;color:var(--ink-2);text-align:center;margin-top:14px`;
 
-/** Inline error / notice strip inside the card. */
 export function Notice({ kind, children }: { kind: "error" | "info"; children: ReactNode }) {
   const fg = kind === "error" ? "var(--neg)" : "var(--pos)";
   const bg = kind === "error" ? "var(--neg-bg)" : "var(--pos-bg)";
@@ -47,7 +45,6 @@ export function Notice({ kind, children }: { kind: "error" | "info"; children: R
   );
 }
 
-/** "or" rule between the password form and the OAuth button. */
 export function OrRule() {
   return (
     <div style={s`display:flex;align-items:center;gap:10px;margin:18px 0 14px`}>

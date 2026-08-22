@@ -1,0 +1,355 @@
+{
+  "workflow": "revenue_engine",
+  "shape": "bridge",
+  "period": {
+    "current": "2025-06",
+    "prior": "2025-05",
+    "grain": "month"
+  },
+  "goal": {
+    "metric": "mrr",
+    "value": 36775.73,
+    "unit": "usd",
+    "target": 38000,
+    "prior": 31559.73,
+    "variance_flagged": false
+  },
+  "guardrails": [
+    {
+      "name": "nrr",
+      "value": 0.847,
+      "unit": "pct",
+      "threshold": 1,
+      "direction": "up",
+      "status": "critical",
+      "status_basis": "0.847 vs authored threshold 1 (higher is better) \u2014 breached. Only one threshold is authored, so this guardrail can read nominal or critical and never watchful.",
+      "prior": null,
+      "vs_prior": null
+    },
+    {
+      "name": "grr",
+      "value": 0.847,
+      "unit": "pct",
+      "threshold": 0.9,
+      "direction": "up",
+      "status": "critical",
+      "status_basis": "0.847 vs authored threshold 0.9 (higher is better) \u2014 breached. Only one threshold is authored, so this guardrail can read nominal or critical and never watchful.",
+      "prior": null,
+      "vs_prior": null
+    },
+    {
+      "name": "burn_multiple",
+      "value": 0,
+      "unit": "ratio",
+      "threshold": 1.5,
+      "direction": "down",
+      "status": "nominal",
+      "status_basis": "0 vs authored threshold 1.5 (lower is better) \u2014 met. Only one threshold is authored, so this guardrail can read nominal or critical and never watchful.",
+      "prior": 0.24176556358294335,
+      "vs_prior": "improving"
+    }
+  ],
+  "movements": [
+    {
+      "name": "new_mrr",
+      "metric": "new_mrr",
+      "kind": "add",
+      "value": 39955.32,
+      "prior_value": 50552.35,
+      "by_segment": {
+        "SMB": 727.1199999999999,
+        "Mid-market": 2907.1,
+        "Enterprise": 36321.1
+      }
+    },
+    {
+      "name": "expanded_mrr",
+      "metric": "expanded_mrr",
+      "kind": "add",
+      "value": 0,
+      "prior_value": null,
+      "by_segment": {}
+    },
+    {
+      "name": "contracted_mrr",
+      "metric": "contracted_mrr",
+      "kind": "subtract",
+      "value": 0,
+      "prior_value": null,
+      "by_segment": {}
+    },
+    {
+      "name": "churned_mrr",
+      "metric": "churned_mrr",
+      "kind": "subtract",
+      "value": 4539.6,
+      "prior_value": 1386,
+      "by_segment": {
+        "SMB": 59.040000000000006,
+        "Mid-market": 2352.06,
+        "Enterprise": 2128.5
+      }
+    }
+  ],
+  "base_by_segment": {
+    "SMB": 0.0179,
+    "Mid-market": 0.0463,
+    "Enterprise": 0.9358
+  },
+  "base_by_segment_absolute": {
+    "SMB": 657.28,
+    "Mid-market": 1703.1,
+    "Enterprise": 34415.35
+  },
+  "concentration": [
+    {
+      "movement": "new_mrr",
+      "segment": "Enterprise",
+      "share_of_mover": 0.909,
+      "share_of_base": 0.9358,
+      "over_index": 0.9714
+    },
+    {
+      "movement": "churned_mrr",
+      "segment": "Mid-market",
+      "share_of_mover": 0.5181,
+      "share_of_base": 0.0463,
+      "over_index": 11.188
+    }
+  ],
+  "trend": {
+    "mrr": [
+      {
+        "period": "2025-03-01",
+        "value": 14683.05
+      },
+      {
+        "period": "2025-04-01",
+        "value": 29854.019999999997
+      },
+      {
+        "period": "2025-05-01",
+        "value": 31559.73
+      },
+      {
+        "period": "2025-06-01",
+        "value": 36775.729999999996
+      }
+    ],
+    "new_mrr": [
+      {
+        "period": "2025-03-01",
+        "value": 27763.78
+      },
+      {
+        "period": "2025-04-01",
+        "value": 45960.22
+      },
+      {
+        "period": "2025-05-01",
+        "value": 50552.35
+      },
+      {
+        "period": "2025-06-01",
+        "value": 39955.32
+      }
+    ],
+    "expanded_mrr": [],
+    "contracted_mrr": [],
+    "churned_mrr": [
+      {
+        "period": "2025-03-01",
+        "value": -1414.56
+      },
+      {
+        "period": "2025-04-01",
+        "value": -328.32
+      },
+      {
+        "period": "2025-05-01",
+        "value": -1386
+      },
+      {
+        "period": "2025-06-01",
+        "value": -4539.600000000001
+      }
+    ],
+    "nrr": [
+      {
+        "period": "2025-03-01",
+        "value": 0.969988517833002
+      }
+    ],
+    "grr": [
+      {
+        "period": "2025-03-01",
+        "value": 0.969988517833002
+      }
+    ],
+    "burn_multiple": [
+      {
+        "period": "2025-03-01",
+        "value": 0.6041854369882677
+      },
+      {
+        "period": "2025-04-01",
+        "value": 0.34101777849852116
+      },
+      {
+        "period": "2025-05-01",
+        "value": 0.24176556358294335
+      }
+    ],
+    "active_paid_seats": [
+      {
+        "period": "2025-03-01",
+        "value": 418
+      },
+      {
+        "period": "2025-04-01",
+        "value": 616
+      },
+      {
+        "period": "2025-05-01",
+        "value": 789
+      },
+      {
+        "period": "2025-06-01",
+        "value": 771
+      }
+    ]
+  },
+  "leading": {
+    "name": "active_paid_seats",
+    "leads": "mrr",
+    "unit": "count",
+    "value": 771,
+    "prior": 789,
+    "series": [
+      {
+        "period": "2025-03-01",
+        "value": 418
+      },
+      {
+        "period": "2025-04-01",
+        "value": 616
+      },
+      {
+        "period": "2025-05-01",
+        "value": 789
+      },
+      {
+        "period": "2025-06-01",
+        "value": 771
+      }
+    ]
+  },
+  "act_candidates": [
+    {
+      "entity": "Smart Studio",
+      "signal": "paying for seats they barely use",
+      "signal_name": "low_utilisation",
+      "signal_metric": "avg_seat_utilisation_pct",
+      "signal_value": 0.0323,
+      "signal_threshold": 0.3,
+      "value_at_risk": 13950
+    },
+    {
+      "entity": "Unified Systems",
+      "signal": "paying for seats they barely use",
+      "signal_name": "low_utilisation",
+      "signal_metric": "avg_seat_utilisation_pct",
+      "signal_value": 0.0374,
+      "signal_threshold": 0.3,
+      "value_at_risk": 12201.75
+    },
+    {
+      "entity": "Peak Cloud",
+      "signal": "paying for seats they barely use",
+      "signal_name": "low_utilisation",
+      "signal_metric": "avg_seat_utilisation_pct",
+      "signal_value": 0.0427,
+      "signal_threshold": 0.3,
+      "value_at_risk": 6351.1
+    },
+    {
+      "entity": "Nexus Labs",
+      "signal": "paying for seats they barely use",
+      "signal_name": "low_utilisation",
+      "signal_metric": "avg_seat_utilisation_pct",
+      "signal_value": 0.2667,
+      "signal_threshold": 0.3,
+      "value_at_risk": 1912.5
+    },
+    {
+      "entity": "Edge Partners",
+      "signal": "paying for seats they barely use",
+      "signal_name": "low_utilisation",
+      "signal_metric": "avg_seat_utilisation_pct",
+      "signal_value": 0.1081,
+      "signal_threshold": 0.3,
+      "value_at_risk": 1204.35
+    },
+    {
+      "entity": "Rapid Connect",
+      "signal": "paying for seats they barely use",
+      "signal_name": "low_utilisation",
+      "signal_metric": "avg_seat_utilisation_pct",
+      "signal_value": 0.2,
+      "signal_threshold": 0.3,
+      "value_at_risk": 498.75
+    },
+    {
+      "entity": "Agile Cloud",
+      "signal": "revenue left this period",
+      "signal_name": "churning",
+      "signal_metric": "churned_mrr",
+      "signal_value": -2128.5,
+      "signal_threshold": 0,
+      "value_at_risk": null
+    },
+    {
+      "entity": "Peak Collective",
+      "signal": "revenue left this period",
+      "signal_name": "churning",
+      "signal_metric": "churned_mrr",
+      "signal_value": -35.28,
+      "signal_threshold": 0,
+      "value_at_risk": null
+    },
+    {
+      "entity": "Secure Platform",
+      "signal": "revenue left this period",
+      "signal_name": "churning",
+      "signal_metric": "churned_mrr",
+      "signal_value": -2269.5,
+      "signal_threshold": 0,
+      "value_at_risk": null
+    },
+    {
+      "entity": "Digital Ventures",
+      "signal": "revenue left this period",
+      "signal_name": "churning",
+      "signal_metric": "churned_mrr",
+      "signal_value": -82.56,
+      "signal_threshold": 0,
+      "value_at_risk": null
+    },
+    {
+      "entity": "Unified Innovations",
+      "signal": "revenue left this period",
+      "signal_name": "churning",
+      "signal_metric": "churned_mrr",
+      "signal_value": -23.76,
+      "signal_threshold": 0,
+      "value_at_risk": null
+    }
+  ],
+  "gaps": [
+    "guardrails can read nominal or critical only: the graph authors one threshold each and no warn band, so `watchful` is unreachable and the tone rule has two levels rather than three."
+  ],
+  "_source": {
+    "context_graph_id": "dcg_9d898c08951f",
+    "generated_from": "live context graph + warehouse"
+  }
+}

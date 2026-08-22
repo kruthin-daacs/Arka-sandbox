@@ -20,9 +20,7 @@ export default defineTool({
     const all = await listAtomicInsights();
     if (isFailure(all)) return { error: all.error, hint: all.hint };
 
-    /* Split rather than returned raw: the model has to be able to see at a glance
-       which atoms are real, and an empty insight_type array reads as "fine" in a
-       flat list of 28. */
+
     const atoms = all as AtomicInsight[];
     const implemented = atoms.filter((a) => (a.insight_type ?? []).length > 0);
     return {

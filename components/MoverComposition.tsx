@@ -8,28 +8,7 @@ import { askAtom, cadenceToGrain } from "@/lib/skill/atoms";
 import { splitOf, type MoverSplit } from "@/lib/composition";
 import type { Workflow } from "@/lib/types";
 
-/**
- * Each mover's split across the primary dimension — the recipe's
- * `composition-split`, and the one place a concentration becomes visible without
- * opening a Focus.
- *
- * WHAT USED TO BE HERE. `deriveSegComposition()`, which returned `[]`
- * unconditionally with a comment saying it "needs the contributor atom per
- * mover". So the block rendered nothing at all, silently — the surface's
- * `operation` slot was a waterfall and a legend with an empty grid under it. The
- * shape it returned was also fixed at three members (`smb` / `mid` / `ent`),
- * which is one workspace's segment list written into a type.
- *
- * It is the contributor atom, once per mover, grouped by whatever the graph names
- * as its primary dimension. Four queries for revenue, run in parallel, and any
- * one of them can fail without taking the others down — a mover with no split is
- * shown as a mover with no split, not as a missing row.
- *
- * These bars stay hand-rolled rather than moving to <InsightChart>: the SDK can
- * express a stack (`IConfig` carries `stackId`), but each mover here is its own
- * 100%-normalised bar rather than a series on shared axes, and a chart per mover
- * would be four resolvers for four numbers each.
- */
+
 export function MoverComposition({ wf = "revenue" as Workflow }: { wf?: Workflow }) {
   const drivers = driversFor(wf);
   const dimension = slicesFor(wf)[0] ?? null;
@@ -40,8 +19,7 @@ export function MoverComposition({ wf = "revenue" as Workflow }: { wf?: Workflow
   const from = win?.fromtime ?? null;
   const to = win?.totime ?? null;
 
-  /* Keyed on everything the query depends on, so re-pointing the period refetches
-     and switching workflow cannot show the previous one's splits. */
+
   const key = `${wf}:${dimension}:${from}:${to}:${grain}`;
 
   useEffect(() => {
@@ -72,8 +50,7 @@ export function MoverComposition({ wf = "revenue" as Workflow }: { wf?: Workflow
     return () => {
       live = false;
     };
-    /* `drivers` is derived from the payload each render, so it is a new array
-       every time and cannot be a dependency — `key` carries what it depends on. */
+
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 

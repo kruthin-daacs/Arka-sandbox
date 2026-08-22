@@ -4,17 +4,7 @@ import { s } from "@/lib/css";
 import { deriveBuild } from "@/lib/derive";
 import { useApp } from "@/lib/store";
 
-/**
- * What Arka is doing, while it is doing it.
- *
- * Deliberately not a card and not a progress bar: it sits inline above the
- * screen it is building, at the weight of a caption, and it leaves without
- * ceremony. A boxed "BUILDING 2/5" widget reads as machinery — a counter is a
- * thing you watch instead of the work. One breathing mark, the step in flight
- * written out, and a hairline that fills.
- *
- * The step names are real: each one is the block about to appear beneath it.
- */
+
 export function BuildStatus() {
   const app = useApp();
   const build = deriveBuild(app.view, app.workflow, app.reveal);
@@ -34,8 +24,6 @@ export function BuildStatus() {
           />
         </span>
 
-        {/* The sentence lights up as it is worked on — the type itself is the
-            indicator, so no second widget is needed to say "in progress". */}
         <span
           className="think"
           style={s`font-size:13px;font-weight:600;letter-spacing:-.01em`}

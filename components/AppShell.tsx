@@ -13,7 +13,6 @@ import { DEV_AUTH_BYPASS } from "@/lib/auth/devBypass";
 import { provenanceFor } from "@/lib/data";
 import { useApp } from "@/lib/store";
 import { useAnnotations } from "@/lib/useAnnotations";
-import { AssistantPanel } from "./AssistantPanel";
 import { DeepenPanel } from "./DeepenPanel";
 import { PlanOverlay } from "./PlanOverlay";
 import { ThreadIcon } from "./ThreadIcon";
@@ -97,15 +96,7 @@ function AnnotationStrip() {
   );
 }
 
-/**
- * Why a screen is empty.
- *
- * This is the one piece of provenance that is NOT annotation-only. With the
- * sample data gone, an unmodelled workflow renders an empty frame, and an empty
- * frame with no explanation is indistinguishable from a broken one. So this
- * says which of the two it is, in the model's own words. When the graph
- * answered there is nothing to explain and no bar appears.
- */
+
 function ProvenanceNotice() {
   const app = useApp();
   const provenance = provenanceFor(app.workflow);
@@ -148,16 +139,7 @@ function ProductChrome({ user }: { user: SessionUser }) {
           Arka
         </span>
       </div>
-      {/* The ⌘K jump-to bar was disabled in the prototype (sc-if false) — it
-          returns when entities resolve across the map. */}
-      <button
-        onClick={app.onToggleAssistant}
-        title="Ask Arka"
-        style={s`margin-left:auto;width:34px;height:34px;border-radius:9px;background:${app.assistantOpen ? "var(--surface)" : "transparent"};border:1px solid ${app.assistantOpen ? "var(--accent-bd)" : "var(--border)"};color:var(--ink-2);display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:16px`}
-      >
-        💬
-      </button>
-      <div style={s`position:relative`}>
+      <div style={s`position:relative;margin-left:auto`}>
         {app.accountMenu && (
           <>
             <div
@@ -181,9 +163,6 @@ function ProductChrome({ user }: { user: SessionUser }) {
               <div
                 style={s`height:1px;background:var(--border-2);margin:4px 2px`}
               />
-              {/* With auth off there is no session to end, and signing out
-                  would land on a /login that has no project behind it. Say so
-                  instead of offering a button that strands you. */}
               {DEV_AUTH_BYPASS ? (
                 <div
                   style={s`padding:8px 10px;font-size:13px;color:var(--ink-2);line-height:1.4`}
@@ -191,7 +170,6 @@ function ProductChrome({ user }: { user: SessionUser }) {
                   Auth is off for local development — this is a stub session.
                 </div>
               ) : (
-                /* POST so no prefetch or stray GET can sign someone out. */
                 <form action="/auth/signout" method="post">
                   <button
                     type="submit"
@@ -206,10 +184,6 @@ function ProductChrome({ user }: { user: SessionUser }) {
             </div>
           </>
         )}
-        {/* The avatar was a pale grey disc on a pale grey header — present, but
-            it read as a gap rather than as you. It now carries the same ink
-            fill as the brand mark at the other end of the bar, so both ends of
-            the chrome are legible at a glance. */}
         <div
           onClick={(e) => app.onToggleAccount(e)}
           title={user.email}
@@ -224,12 +198,6 @@ function ProductChrome({ user }: { user: SessionUser }) {
 
 function Rail() {
   const app = useApp();
-  // No brand mark here — the global header directly above already carries it.
-  // This is an action rail, not a workspace switcher.
-  //
-  // ＋ new is magenta, not accent blue: the design file reserves that hue for
-  // making something, and it is the one button on the rail that creates rather
-  // than navigates.
 
   return (
     <div
@@ -456,15 +424,7 @@ function Toast() {
   );
 }
 
-/**
- * The screen for the current view.
- *
- * The route is still what decides — `app.view` is read off the URL — but the
- * shell paints it rather than waiting for the route's own payload to arrive
- * from the server. All four screens are client components reading bundled data,
- * so a navigation has nothing to fetch and shouldn't feel like it does. The
- * page files under app/(app) exist to own the URLs.
- */
+
 function Screen() {
   const app = useApp();
   if (app.view === "surface") return <Surface />;
@@ -508,9 +468,8 @@ export function AppShell({
       </div>
 
       {app.newPickerOpen && showRail && <NewThreadPicker />}
-      {app.selectedBlock && <DeepenPanel />}
+      {app.selectedBlock && <DeepenPanel key={app.selectedBlock} />}
       {app.plan && <PlanOverlay />}
-      {app.assistantOpen && <AssistantPanel />}
       <Toast />
     </div>
   );

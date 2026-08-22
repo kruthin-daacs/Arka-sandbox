@@ -1,65 +1,37 @@
-/**
- * The one place this app talks to the intelligence layer.
- *
- * It targets the REST mirror in `context_intelligence_mcp` (`main.py`, default
- * port 8083) rather than context_intelligence's own API on 8090. That is the
- * point of the boundary: the mirror exposes the same 16-tool surface an agent
- * gets over MCP, so the screens and any future agent read the business through
- * one contract instead of two that drift. The MCP protocol transport (8011)
- * serves the identical tools; a Next route handler wants plain HTTP, so it uses
- * the mirror the repo ships for exactly that ("or anything else that wants
- * plain HTTP instead of the MCP protocol").
- *
- * Server-only. The mirror has no auth of its own and the backend behind it has
- * none at all, so its URL must never reach a client bundle — hence unprefixed
- * env vars and the guard in `call()`.
- *
- * NOTHING HERE THROWS. compose.ts reads a failure as "this section has nothing
- * to show, and here is why" — which has to be a decision made on a returned
- * reason, not a side effect of an exception escaping a promise. Every function returns `T | ApiFailure`; narrow
- * with `isFailure()` before use.
- */
+
 import type {
+  Altitude,
+  AltitudeWorkflow,
+  Activity,
+  ActivityWrite,
   AtomicInsight,
   AtomicInsightResult,
   ContextGraph,
   DecisionSummary,
+  Entity,
+  EntityField,
   InProgressResult,
   Metric,
   Skill,
   SkillRun,
   SkillSummary,
+  Workspace,
 } from "./types.ts";
 
 const BASE = (process.env.CONTEXT_MCP_URL ?? "").replace(/\/+$/, "");
 
-/**
- * The mirror takes `workspace_id` as an optional query param on nearly every
- * route and falls back to its own WORKSPACE_ID. Arka is single-tenant, so it is
- * configured once here and sent explicitly — relying on the mirror's default
- * means the app's idea of which workspace it is reading lives in another repo's
- * .env, which is how you end up debugging the wrong warehouse.
- */
+
 const WORKSPACE = process.env.CONTEXT_WORKSPACE_ID ?? "";
 
-/** Metadata reads answer in well under a second. */
 const TIMEOUT_MS = Number(process.env.CONTEXT_MCP_TIMEOUT_MS ?? 30_000);
 
-/**
- * A skill runs every one of its steps and each step is a warehouse query, so a
- * six-step skill is measured in seconds. It cannot share the metadata timeout.
- */
+
 const RUN_TIMEOUT_MS = Number(process.env.CONTEXT_SKILL_TIMEOUT_MS ?? 120_000);
 
 export interface ApiFailure {
   error: string;
   hint?: string;
-  /**
-   * True when the service answered but could not compute — almost always the
-   * warehouse being unreachable from the service. Worth distinguishing from a
-   * transport failure: "the warehouse is down" and "the service is down" have
-   * different fixes, and the note the UI prints should say which it is.
-   */
+
   compute?: boolean;
 }
 
@@ -82,21 +54,7 @@ const NOT_CONFIGURED: ApiFailure = {
     "Arka has no source at all and every screen renders empty.",
 };
 
-/**
- * The stack reports failure three different ways, and the difference decides
- * whether this app should degrade or surface a bug.
- *
- * FastAPI rejects a malformed request with 422 and a `detail` ARRAY of
- * {loc, msg} — that is a bug in this client and should read as one.
- *
- * context_intelligence's compute routes fail with a `detail` OBJECT carrying
- * {stage, error_code, message} — the warehouse being unreachable or a query
- * failing, an environment condition to degrade around.
- *
- * The mirror wraps anything its backend client raises in a 500 whose `detail`
- * is the STRING of the underlying exception, so the object shape above arrives
- * flattened into prose. It is still a compute failure and is matched as one.
- */
+
 function describeError(status: number, body: unknown, path: string): ApiFailure {
   const detail = (body as { detail?: unknown } | null)?.detail;
 
@@ -123,15 +81,7 @@ function describeError(status: number, body: unknown, path: string): ApiFailure 
   }
 
   if (typeof detail === "string") {
-    /**
-     * The mirror wraps the backend's 400 in a 500 whose text is the httpx
-     * exception — "Client error '400 Bad Request' for url ... For more
-     * information check: https://developer.mozilla.org/..." — which names the
-     * status and an MDN page and NOTHING about the actual complaint. The
-     * backend's own `{stage, error_code, message}` is sometimes carried along in
-     * that string; when it is, it is the only useful part, so it is lifted out
-     * and the httpx boilerplate dropped.
-     */
+
     const lifted = /"?(?:error_code|errorCode)"?\s*[:=]\s*"?([A-Z_]{4,})"?/.exec(detail);
     const message = /"?message"?\s*[:=]\s*"([^"]+)"/.exec(detail);
     if (lifted) {
@@ -143,9 +93,6 @@ function describeError(status: number, body: unknown, path: string): ApiFailure 
 
     return {
       error: `${path} failed (${status}): ${detail.replace(/\s*For more information check:.*$/s, "").trim()}`,
-      /* No code survived the wrap, so the text is the only signal left. A bare
-         400 from a compute route is a rejected REQUEST, not a broken warehouse —
-         saying otherwise sends the reader to look at ClickHouse. */
       compute: /INSIGHT_COMPUTE_FAILED|ClickHouse|timed out|Max retries/i.test(detail),
       hint: /'400 Bad Request'/.test(detail)
         ? "The service rejected the request itself. The mirror hides its reason; POST the same body straight to CONTEXT_API_URL to read it — a missing `dimension` on a breakdown atom and a non-YYYY-MM-DD date are the two common ones."
@@ -156,22 +103,13 @@ function describeError(status: number, body: unknown, path: string): ApiFailure 
   return { error: `the MCP mirror returned HTTP ${status} for ${path}` };
 }
 
-/**
- * Transport failures are retried once; HTTP failures are not.
- *
- * A 4xx/5xx is the service answering, and repeating a request it already
- * rejected just doubles the latency before the same error comes back. A
- * connection-level failure is different: the cost of not retrying is that a
- * two-second blip silently downgrades every screen to recorded figures until
- * something re-triggers a fetch.
- */
 const RETRIES = Number(process.env.CONTEXT_MCP_RETRIES ?? 1);
 const RETRY_DELAY_MS = 400;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function call<T>(
-  method: "GET" | "POST",
+  method: "DELETE" | "GET" | "POST",
   path: string,
   options: { body?: unknown; timeout?: number; attempt?: number } = {},
 ): Promise<T | ApiFailure> {
@@ -214,8 +152,6 @@ async function call<T>(
   try {
     parsed = text ? JSON.parse(text) : null;
   } catch {
-    // Left null deliberately: a non-JSON body is only ever seen on a 5xx, and
-    // describeError already has a branch for that.
   }
 
   if (!response.ok) return describeError(response.status, parsed, path);
@@ -233,26 +169,49 @@ const query = (params: Record<string, string | boolean | undefined>): string => 
 
 const seg = encodeURIComponent;
 
-/* ── Context: the decision scopes ──────────────────────────────────────── */
 
-/**
- * Every context graph in the workspace, flattened by the mirror to id, space
- * name, goal, cadences, dimensions and driver names. Enough to decide which
- * graph a workflow reads without pulling all four graphs in full.
- */
 export const listDecisions = (ws: string = WORKSPACE) =>
   call<DecisionSummary[]>("GET", `/context/decisions${query({ workspace_id: ws })}`);
 
-/** One decision scope in full, including the computed `context_data`. */
 export const getDecision = (contextGraphId: string) =>
   call<ContextGraph>("GET", `/context/decisions/${seg(contextGraphId)}`);
 
-/* ── Metrics: the semantic model ───────────────────────────────────────── */
+export const listAltitudes = (ws: string = WORKSPACE) =>
+  call<Altitude[]>("GET", `/altitudes${query({ workspace_id: ws })}`);
+
+export const listAltitudeWorkflows = (altitudeId: string, includeTesting = false) =>
+  call<AltitudeWorkflow[]>(
+    "GET",
+    `/altitudes/${seg(altitudeId)}/workflows${query({ include_testing: includeTesting })}`,
+  );
+
+export const listWorkspaces = () => call<Workspace[]>("GET", "/workspaces");
+
+export const getWorkspace = (ws: string = WORKSPACE) =>
+  call<Workspace>("GET", `/workspaces/${seg(ws)}`);
+
 
 export const listMetrics = (ws: string = WORKSPACE) =>
   call<Metric[]>("GET", `/metrics${query({ workspace_id: ws })}`);
 
-/** Which dimensions a metric can legally be sliced by. */
+export const getMetricDefinition = (name: string, ws: string = WORKSPACE) =>
+  call<Metric>("GET", `/metrics/${seg(name)}/definition${query({ workspace_id: ws })}`);
+
+export type CreateMetricInput = Omit<Metric, "filters" | "group_by"> & {
+  scope: string;
+  name: string;
+  type: string;
+  joins?: string[];
+  filters?: string[];
+  group_by?: string[];
+};
+
+export const createMetric = (metric: CreateMetricInput, ws: string = WORKSPACE) =>
+  call<Metric>("POST", `/metrics${query({ workspace_id: ws })}`, { body: metric });
+
+export const deleteMetric = (name: string, ws: string = WORKSPACE) =>
+  call<{ deleted: true }>("DELETE", `/metrics/${seg(name)}${query({ workspace_id: ws })}`);
+
 export const metricDimensions = (metric: string, ws: string = WORKSPACE) =>
   call<Record<string, unknown>>(
     "GET",
@@ -265,18 +224,49 @@ export const metricGrains = (metric: string, ws: string = WORKSPACE) =>
     `/metrics/${seg(metric)}/grains${query({ workspace_id: ws })}`,
   );
 
-/**
- * The members a dimension can take — what a slice chip offers.
- *
- * Answers a bare JSON array (`["SMB","Enterprise","Mid-market"]`). This was
- * declared as `Record<string, unknown>` while nothing called it; corrected once
- * /api/catalog started reading it.
- */
+
 export const dimensionValues = (dimension: string, ws: string = WORKSPACE) =>
   call<string[]>(
     "GET",
     `/dimensions/${seg(dimension)}/values${query({ workspace_id: ws })}`,
   );
+
+export const listEntities = (ws: string = WORKSPACE) =>
+  call<Entity[]>("GET", `/entities${query({ workspace_id: ws })}`);
+
+export const getEntity = (name: string, ws: string = WORKSPACE) =>
+  call<Entity>("GET", `/entities/${seg(name)}${query({ workspace_id: ws })}`);
+
+export interface CreateEntityInput {
+  name: string;
+  source: string;
+  primary_key: string[];
+  fields: EntityField[];
+}
+
+export const createEntity = (entity: CreateEntityInput, ws: string = WORKSPACE) =>
+  call<Entity>("POST", `/entities${query({ workspace_id: ws })}`, { body: entity });
+
+export const deleteEntity = (name: string, ws: string = WORKSPACE) =>
+  call<{ deleted: true }>("DELETE", `/entities/${seg(name)}${query({ workspace_id: ws })}`);
+
+export const listActivities = (ws: string = WORKSPACE) =>
+  call<Record<string, Activity[]>>("GET", `/activities${query({ workspace_id: ws })}`);
+
+export const getActivity = (name: string, ws: string = WORKSPACE) =>
+  call<Activity>("GET", `/activities/${seg(name)}${query({ workspace_id: ws })}`);
+
+export interface CreateActivityInput {
+  space: string;
+  name: string;
+  writes: ActivityWrite | ActivityWrite[];
+}
+
+export const createActivity = (activity: CreateActivityInput, ws: string = WORKSPACE) =>
+  call<Activity>("POST", `/activities${query({ workspace_id: ws })}`, { body: activity });
+
+export const deleteActivity = (name: string, ws: string = WORKSPACE) =>
+  call<{ deleted: true }>("DELETE", `/activities/${seg(name)}${query({ workspace_id: ws })}`);
 
 export interface MetricQuery {
   insight_type: string;
@@ -287,23 +277,17 @@ export interface MetricQuery {
   timegrain?: string;
   dimensions?: string[];
   expected_rates?: (number | null)[];
+  context_graph_id?: string;
+  funnel_name?: string;
 }
 
-/**
- * Run one insight through the mirror's generic dispatch.
- *
- * Note the mirror builds the nested payload itself and picks the field by
- * insight_type — `metrics` for correlation/table/funnel/metric_decomposition,
- * `metric_name` for everything else. Send the flat shape and let it decide;
- * duplicating that branch here is how the two get out of step.
- */
+
 export const runInsight = (q: MetricQuery, ws: string = WORKSPACE) =>
   call<Record<string, unknown>>("POST", `/metrics/query${query({ workspace_id: ws })}`, {
     body: { timegrain: "month", ...q },
     timeout: RUN_TIMEOUT_MS,
   });
 
-/* ── Atomic insights: the A1–I3 catalogue ──────────────────────────────── */
 
 export const listAtomicInsights = () => call<AtomicInsight[]>("GET", "/atomic-insights");
 
@@ -318,21 +302,11 @@ export interface AtomQuery {
   dimension?: string;
   metrics?: string[];
   expected_rates?: (number | null)[];
+  context_graph_id?: string;
+  funnel_name?: string;
 }
 
-/**
- * Compute one atom.
- *
- * A cataloged-but-unimplemented atom answers 200 with {status: "in_progress"},
- * not an error — narrow with `isInProgress()` before reading `data`.
- *
- * KNOWN GAP IN THE MIRROR: its AtomicInsightQueryRequest has no
- * `context_graph_id` / `funnel_name` fields, so the backend's "point at a named
- * funnel on a finalized graph" shortcut is unreachable through this transport.
- * Pass the ordered stage metrics explicitly instead — `funnelMetrics()` in
- * graph.ts reads them off the graph, which is the same resolution the backend
- * would have done.
- */
+
 export const queryAtom = (atomId: string, q: AtomQuery, ws: string = WORKSPACE) =>
   call<AtomicInsightResult | InProgressResult>(
     "POST",
@@ -340,7 +314,6 @@ export const queryAtom = (atomId: string, q: AtomQuery, ws: string = WORKSPACE) 
     { body: { timegrain: "month", ...q }, timeout: RUN_TIMEOUT_MS },
   );
 
-/** Same as queryAtom, but persists the result as a retrievable instance. */
 export const materializeAtom = (atomId: string, q: AtomQuery, ws: string = WORKSPACE) =>
   call<AtomicInsightResult | InProgressResult>(
     "POST",
@@ -354,21 +327,18 @@ export const listAtomInstances = (atomId?: string, ws: string = WORKSPACE) =>
     `/atomic-insight-instances${query({ workspace_id: ws, atomic_insight_id: atomId })}`,
   );
 
-/* ── Skills: the declared modes ────────────────────────────────────────── */
+export const getAtomInstance = (instanceId: string) =>
+  call<unknown>("GET", `/atomic-insight-instances/${seg(instanceId)}`);
+
+export const deleteAtomInstance = (instanceId: string) =>
+  call<{ deleted: true }>("DELETE", `/atomic-insight-instances/${seg(instanceId)}`);
+
 
 export const listSkills = () => call<SkillSummary[]>("GET", "/skills");
 
 export const getSkill = (name: string) => call<Skill>("GET", `/skills/${seg(name)}`);
 
-/**
- * Run a whole skill against one context graph.
- *
- * `context_graph_id` is a QUERY param on this route, not a body field — the
- * mirror declares it as a bare function argument beside the path param. Sending
- * it as a body gets a 422 naming `query.context_graph_id`.
- *
- * Only a FINALIZED graph is eligible; a still-testing one 404s.
- */
+
 export const runSkill = (
   name: string,
   contextGraphId: string,

@@ -1,0 +1,47 @@
+{
+  "_note": "RECIPE SPEC for the Deeper-Why investigation. Unlike bridge.surface this is not a standing screen — it is filled once, on demand, when a flag is tapped, and the sub-agent that fills it ends afterwards. Shape-agnostic: any workflow's flag opens this same frame, because the structure of an investigation does not change with the metric. Atom choice is the recipe's; the sub-agent chooses only WHICH probes to run within the atoms named here, and what to conclude from them.",
+  "recipe_id": "investigation.deeper_why",
+  "shape": "investigation",
+  "kind": "thread",
+  "applies_to_workflows": ["revenue_engine", "activation", "pnl", "expansion"],
+  "opened_by": "flag_tap",
+  "noun_from": "scope.question",
+  "slots": [
+    {
+      "id": "theory",
+      "question_voice": "What would explain {noun}?",
+      "atoms": ["theory-statement"],
+      "queries": ["probes.opening"],
+      "skill_fills": ["claim", "mechanism", "confidence"]
+    },
+    {
+      "id": "evidence",
+      "question_voice": "What does the data say?",
+      "_note": "probe-table only. `entity-labels` was declared here and removed: it draws each member's share of the book from `base_by_segment`, which a surface carries and an investigation's FACTS does not — so it plated empty on every run.",
+      "atoms": ["probe-table"],
+      "queries": ["probes"],
+      "skill_fills": ["supports", "contradicts", "strongest"]
+    },
+    {
+      "id": "test",
+      "question_voice": "Does it hold?",
+      "atoms": ["test-readout"],
+      "queries": ["probes.confirming"],
+      "skill_fills": ["held", "how_tested", "what_would_falsify"]
+    },
+    {
+      "id": "verdict",
+      "question_voice": "So what?",
+      "atoms": ["verdict-callout"],
+      "skill_fills": ["answer", "confidence", "so_what"]
+    },
+    {
+      "id": "save",
+      "question_voice": "Worth keeping?",
+      "atoms": ["save-list"],
+      "cap": 3,
+      "skill_fills": ["items"]
+    }
+  ],
+  "render_order": ["verdict", "theory", "evidence", "test", "save"]
+}

@@ -17,9 +17,7 @@ export default defineTool({
     dimension: z.string().optional().describe("A dimension name, for its members."),
   }),
   async execute({ metric, dimension }) {
-    /* One tool rather than four, because the model almost always needs the answer
-       to "what can I ask" in one turn, and an 8B model given four near-identical
-       metadata tools picks between them badly. */
+
     if (dimension) {
       const values = await dimensionValues(dimension);
       if (isFailure(values)) return { error: values.error, hint: values.hint };

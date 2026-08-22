@@ -1,16 +1,5 @@
 #!/usr/bin/env node
-/**
- * Show what the intelligence layer is actually answering right now.
- *
- *   node --env-file=.env.local tools/probe-context.mjs
- *
- * This is the diagnostic that says WHY a screen looks the way it does. Every
- * section prints its provenance, so "the funnel is recorded, not live" is one
- * command away rather than a guess — which matters because the two failure
- * modes look identical on screen and have completely different fixes:
- * a graph miss needs a context graph authored, a compute failure needs the
- * warehouse reachable.
- */
+
 import { composeContext } from "../lib/context/compose.ts";
 import { contextConfigured, workspaceId } from "../lib/context/client.ts";
 

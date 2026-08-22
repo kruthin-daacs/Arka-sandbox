@@ -6,7 +6,6 @@ import { s } from "@/lib/css";
 import { GOOGLE_HOSTED_DOMAIN } from "@/lib/auth/domain";
 import { createClient } from "@/lib/supabase/client";
 
-/** Google's brand mark, inline so the strict-CSP artifact rules still hold. */
 function GoogleMark() {
   return (
     <svg width="17" height="17" viewBox="0 0 18 18" aria-hidden="true">
@@ -30,11 +29,7 @@ function GoogleMark() {
   );
 }
 
-/**
- * Starts Supabase's Google OAuth flow. Supabase redirects to Google, Google
- * returns to /auth/callback with a code, and that route exchanges it for a
- * session cookie.
- */
+
 export function GoogleButton({ label, next }: { label: string; next?: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -46,10 +41,7 @@ export function GoogleButton({ label, next }: { label: string; next?: string }) 
     const callback = new URL("/auth/callback", window.location.origin);
     if (next) callback.searchParams.set("next", next);
 
-    /* `hd` pre-filters Google's account chooser to the company domain so people
-       don't pick a personal account and get bounced. It travels as a query
-       param, so it is a courtesy rather than a control — /auth/callback checks
-       the email it actually gets back. */
+
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: {

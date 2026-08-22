@@ -7,10 +7,7 @@ import {
 } from "@/lib/auth/domain";
 import { createClient } from "@/lib/supabase/server";
 
-/**
- * OAuth + email-confirmation return point. Supabase sends the browser here with
- * a one-time `code`, which we exchange for a session cookie.
- */
+
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = request.nextUrl;
   const code = searchParams.get("code");
@@ -38,12 +35,7 @@ export async function GET(request: NextRequest) {
 
   const user = data.user;
 
-  /*
-   * Google will authenticate any account it is asked about, including personal
-   * ones, so this is the first point where we know the email. Reject it here
-   * rather than letting the middleware catch it on the next hop — that way the
-   * session never survives a single request.
-   */
+
   if (!isAllowedEmail(user?.email)) {
     await supabase.auth.signOut();
     const url = new URL("/login", origin);
@@ -51,8 +43,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
-  // A brand-new Google account has no history, so it gets the Atlas first-run
-  // arc; a returning one goes straight to its surface.
   let destination = next;
   if (next === "/surface" && user?.created_at && user?.last_sign_in_at) {
     const created = new Date(user.created_at).getTime();

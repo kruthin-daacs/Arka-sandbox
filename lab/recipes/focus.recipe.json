@@ -1,0 +1,40 @@
+{
+  "_note": "RECIPE SPEC for the Focus thread — one member of a slice, read against the rest of the book. Thin: lib/agents/subagents/focus.ts reorganises the surface FACTS around the named member, so no query runs. `member-readout` is the one atom unique to this shape; everything else is the surface's, on purpose.",
+  "recipe_id": "member.focus",
+  "shape": "member",
+  "kind": "thread",
+  "applies_to_workflows": ["revenue_engine", "activation", "pnl", "expansion"],
+  "opened_by": "member_tap",
+  "noun_from": "scope.member",
+  "slots": [
+    {
+      "id": "subject",
+      "question_voice": "How big is {noun}?",
+      "_note": "member-readout draws the subject AND every peer, so `entity-labels` was declared here and removed — it read base_by_segment, which a focus FACTS does not carry, and drew empty on every run.",
+      "atoms": ["member-readout"],
+      "queries": ["member", "peers"],
+      "skill_fills": ["weight_read", "phrasing"]
+    },
+    {
+      "id": "standing",
+      "question_voice": "What does {noun} carry?",
+      "atoms": ["composition-split"],
+      "queries": ["standing"],
+      "skill_fills": ["leans_on", "unusual", "phrasing"]
+    },
+    {
+      "id": "over_time",
+      "question_voice": "Has it always been this way?",
+      "atoms": ["trend-line"],
+      "queries": ["trend"],
+      "skill_fills": ["settled", "phrasing"]
+    },
+    {
+      "id": "verdict",
+      "question_voice": "So what?",
+      "atoms": ["verdict-callout"],
+      "skill_fills": ["answer", "so_what"]
+    }
+  ],
+  "render_order": ["verdict", "subject", "standing", "over_time"]
+}

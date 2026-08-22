@@ -26,12 +26,12 @@ import { GoogleButton } from "./GoogleButton";
 
 export function LoginForm() {
   const router = useRouter();
-  const params = useSearchParams();
-  const next = params.get("next") || "/surface";
 
-  /* The middleware and the OAuth callback both bounce outside accounts back
-     here with ?error=domain; without this the rejection would be silent. */
-  const bounced = params.get(DOMAIN_ERROR_PARAM);
+  const params = useSearchParams();
+  const next = params?.get("next") || "/surface";
+
+
+  const bounced = params?.get(DOMAIN_ERROR_PARAM) ?? null;
   const bounceMessage =
     bounced === DOMAIN_ERROR_VALUE ? DOMAIN_MESSAGE : bounced || null;
 

@@ -1,12 +1,6 @@
 import type { CSSProperties } from "react";
 
-/**
- * The prototype carried ~440 inline `style="a:b;c:d"` attributes. Rewriting each
- * one as a JSX object literal by hand is where a visual port silently drifts, so
- * instead we keep the original CSS text verbatim and parse it into a style
- * object here. Results are cached, so a given declaration string is parsed once
- * for the lifetime of the process.
- */
+
 const cache = new Map<string, CSSProperties>();
 
 function toCamel(prop: string): string {
@@ -29,8 +23,6 @@ export function css(text: string): CSSProperties {
     if (i === -1) continue;
     const prop = decl.slice(0, i);
     const value = decl.slice(i + 1).trim();
-    // An interpolated value that resolved to nothing means "no declaration",
-    // matching how the template engine dropped empty mustache bindings.
     if (!value) continue;
     out[toCamel(prop)] = value;
   }
@@ -40,11 +32,7 @@ export function css(text: string): CSSProperties {
   return frozen;
 }
 
-/**
- * Tagged-template form, so ported markup reads almost exactly like the original:
- *
- *   style={s`display:flex;background:${bg}`}
- */
+
 export function s(
   strings: TemplateStringsArray,
   ...values: Array<string | number | undefined | null>

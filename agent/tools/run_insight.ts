@@ -7,12 +7,7 @@ export default defineTool({
   description:
     "Run one insight query against the semantic model — a metric over a time window, optionally sliced by dimensions. Use list_decisions / get_decision first to find real metric and dimension names for the workspace; this does not invent them.",
   inputSchema: z.object({
-    /**
-     * An ENUM, not a string. Given a free-form field an 8B model reliably puts a
-     * METRIC name here — it asked for insight_type "activation_rate", which is a
-     * metric, and the request failed. Enumerating the 16 implemented types makes
-     * that mistake unrepresentable rather than merely discouraged.
-     */
+
     insight_type: z
       .enum([
         "summary",
@@ -38,6 +33,9 @@ export default defineTool({
     to_time: z.string().describe("ISO date, end of the window."),
     metric: z.string().optional().describe("The metric NAME, e.g. 'activation_rate'. Get real names from describe_model."),
     metrics: z.array(z.string()).optional(),
+    expected_rates: z.array(z.number().nullable()).optional().describe("For funnel insights: expected conversion rates, one per stage, first usually null."),
+    context_graph_id: z.string().optional().describe("For saved funnels: the finalized context graph id that owns the named funnel."),
+    funnel_name: z.string().optional().describe("For saved funnels: the funnel key from get_decision_context."),
     timegrain: z.string().optional().describe("e.g. 'day', 'week', 'month'. Defaults to month."),
     dimensions: z.array(z.string()).optional(),
   }),
