@@ -22,7 +22,7 @@ npm run dev                    # http://localhost:3000
 
 Arka reads the business through **`context_intelligence_mcp`** — the MCP server over
 `context_intelligence`'s semantic layer, atomic insight engine, context graphs and
-skills. The app talks to that repo's REST mirror, which serves the same 16-tool surface
+skills. The app talks to that repo's REST mirror, which serves the same 31-tool surface
 an agent gets over the MCP protocol, so the screens and any future agent read the
 business through one contract rather than two that drift.
 
@@ -236,7 +236,6 @@ app/(app)/layout.tsx    auth + domain backstop, and where AppProvider mounts
 app/auth/               OAuth callback + sign-out route handlers
 lib/supabase/           browser + server clients, env + configured guard
 lib/auth/devBypass.ts   the local auth-off flag, and why it cannot ship
-tools/restore-comments.py  re-applies source comments this environment strips
 components/auth/        login, register, Google button, setup notice
 components/             AppShell (chrome + overlays) and one file per screen
 components/MovementBridge.tsx  the reconciling bar chart, shared surface/review
@@ -463,3 +462,4 @@ carries `dedupShow`, `onDedupOpen` and `onDedupBuildNew` in its logic, but no ma
 renders them — so "you already have this thread: open it, or build a new one" was
 unreachable there. It is kept here, since losing it means a second Monthly review builds
 silently alongside the first.
+# Arka-sandbox
