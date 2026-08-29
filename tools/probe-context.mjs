@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { composeContext } from "../lib/context/compose.ts";
-import { contextConfigured, workspaceId } from "../lib/context/client.ts";
+import { DEFAULT_CONTEXT_URL, contextConfigured, workspaceId } from "../lib/context/client.ts";
 
 const dim = (s) => `\x1b[2m${s}\x1b[0m`;
 const bold = (s) => `\x1b[1m${s}\x1b[0m`;
@@ -13,11 +13,11 @@ const tag = (p) =>
       : "\x1b[33munavailable\x1b[0m";
 
 if (!contextConfigured()) {
-  console.error("Not configured. Set CONTEXT_MCP_URL and CONTEXT_WORKSPACE_ID in .env.local.");
+  console.error("Not configured. Set CONTEXT_WORKSPACE_ID in .env.local.");
   process.exit(1);
 }
 
-console.log(`\nworkspace ${bold(workspaceId())} via ${process.env.CONTEXT_MCP_URL}\n`);
+console.log(`\nworkspace ${bold(workspaceId())} via ${process.env.CONTEXT_MCP_URL ?? DEFAULT_CONTEXT_URL}\n`);
 
 const payload = await composeContext();
 
