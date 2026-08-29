@@ -11,8 +11,15 @@
     "facts": "node --env-file=.env.local tools/dump-facts.mjs",
     "validate": "node tools/validate.mjs",
     "bench": "node tools/bench.mjs",
+    "contracts": "node tools/check-agent-contracts.mjs",
+    "observability": "node tools/check-observability.mjs",
+    "trace": "node tools/trace-agent.mjs",
     "worker": "node --env-file=.env.local tools/run-worker.mjs",
-    "subagent": "node --env-file=.env.local tools/run-subagent.mjs"
+    "subagent": "node --env-file=.env.local tools/run-subagent.mjs",
+    "wiring": "node --env-file=.env.local tools/check-wiring.mjs",
+    "check": "npm run validate && npm run contracts && npm run observability && npm run bench && npm run wiring",
+    "smoke": "node tools/smoke-revenue.mjs",
+    "truth": "node --env-file=.env.local tools/check-truth.mjs"
   },
   "dependencies": {
     "@openrouter/ai-sdk-provider": "^3.0.0",
@@ -20,7 +27,7 @@
     "@supabase/supabase-js": "^2.112.2",
     "@vercel/connect": "0.4.3",
     "ai": "^7.0.66",
-    "da-insight-sdk": "^1.0.46",
+    "da-insight-sdk": "1.1.0",
     "eve": "^0.38.3",
     "next": "15.1.11",
     "react": "19.0.0",
