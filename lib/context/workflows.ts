@@ -1,6 +1,7 @@
 
 import type { Workflow } from "../types.ts";
 import { getDecision, isFailure, listDecisions, type ApiFailure } from "./client.ts";
+import { spaceSlug as slug } from "./graph.ts";
 import type { ContextGraph, DecisionSummary } from "./types.ts";
 
 
@@ -11,12 +12,12 @@ const SPACE_ALIASES: Record<Workflow, string[]> = {
 
 function envSpaces(key: string, fallback: string[]): string[] {
   const raw = process.env[key];
-  if (!raw) return fallback;
+  if (!raw) return fallback.map(slug);
   const parsed = raw
     .split(",")
-    .map((s) => s.trim().toLowerCase())
+    .map((s) => slug(s))
     .filter(Boolean);
-  return parsed.length ? parsed : fallback;
+  return parsed.length ? parsed : fallback.map(slug);
 }
 
 export interface WorkflowBinding {
@@ -45,9 +46,7 @@ export async function resolveWorkflows(): Promise<
   const bind = (workflow: Workflow): WorkflowBinding | WorkflowMiss => {
     const aliases = SPACE_ALIASES[workflow];
     for (const alias of aliases) {
-      const hit = decisions.find(
-        (d: DecisionSummary) => (d.name ?? "").toLowerCase() === alias,
-      );
+      const hit = decisions.find((d: DecisionSummary) => slug(d.name ?? "") === alias);
       if (hit) {
         return {
           workflow,

@@ -426,9 +426,15 @@ const SEV_RANK: Record<Severity, number> = {
 };
 
 
+// Ranking accounts for attention needs per-entity risk signals, which come from
+// the ML signals layer — out of scope for now, and the intelligence backend has
+// no field to declare them in. Say that plainly rather than letting the panel
+// read as a quiet week.
 const WORKLIST_UNASSESSABLE =
-  "This workspace models no per-entity risk signals — no usage drop, seat limit or " +
-  "renewal date, and no value at risk — so nothing has been assessed. This is not " +
+  "Under development. Ranking accounts for attention needs per-entity risk signals — " +
+  "usage drop, seat limit, renewal date — and a value at risk. Those come from the ML " +
+  "signals layer, which is not in scope yet, so there is nothing to assess against. " +
+  "This will fill in once those signals land. Nothing has been assessed, which is not " +
   "the same as nothing needing attention.";
 
 
@@ -642,7 +648,7 @@ export function derivePlan(st: {
   const wf: Workflow = plan?.wf ?? "revenue";
 
 
-  const resolveBeats = (plan ? planBeatsLive(plan.kind, wf) : [])
+  const resolveBeats = (plan ? st.planBeats : [])
     .map((b) => ({ t: b.q, r: b.builds }))
     .map((b, i) => {
       const done = i < st.resolveIdx;

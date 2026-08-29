@@ -4,6 +4,17 @@ import type { Recipe } from "../lab/validate.ts";
 import type { PlatingPlan } from "./render.ts";
 
 export type { Facts, Judgment, Recipe, Verdict };
+export type {
+  AgentContext,
+  AgentErrorCode,
+  AgentPlan,
+  AgentResponse,
+  SkillRoute,
+  ToolCall,
+  ToolResult,
+  UserRequest,
+  ValidationResult,
+} from "./contracts.ts";
 
 
 export interface RecipePair {

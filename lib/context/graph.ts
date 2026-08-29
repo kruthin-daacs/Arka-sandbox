@@ -17,6 +17,13 @@ export interface NamedFunnel {
 export const SOLE_FUNNEL_KEY = "primary";
 
 
+// Space names arrive from the backend as prose ("Revenue Engine") while every
+// caller matches on slugs ("revenue_engine"). One form, used by everything that
+// binds a workflow to a graph.
+export const spaceSlug = (s: string): string =>
+  s.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+
+
 export function namedFunnels(source: DcgConfig | null | undefined): NamedFunnel[] {
   if (!source) return [];
 
@@ -196,10 +203,12 @@ export function metricLabel(name: string): string {
 export function formatValue(value: number | null, unit: string | null): string {
   if (value === null || Number.isNaN(value)) return "—";
   switch ((unit ?? "").toLowerCase()) {
+    case "%":
     case "pct":
     case "percent":
     case "rate":
       return `${(value * 100).toFixed(1)}%`;
+    case "$":
     case "usd":
     case "currency": {
 

@@ -1,5 +1,5 @@
 
-import { assembleRevenueFacts } from "../facts/revenue.ts";
+import { cachedAssembleRevenueFacts } from "../facts/revenue-cache.ts";
 import { isFailure } from "../context/client.ts";
 import { isMiss, loadWorkflowGraph, type WorkflowMiss } from "../context/workflows.ts";
 import type { ContextGraph } from "../context/types.ts";
@@ -25,7 +25,7 @@ const BINDINGS: Partial<Record<Workflow, Binding>> = {
   revenue: {
     surfaceSkill: "revenue-surface",
 
-    assemble: async (graph) => (await assembleRevenueFacts(graph)) as unknown as Facts,
+    assemble: async (graph) => (await cachedAssembleRevenueFacts(graph)) as unknown as Facts,
   },
 };
 
@@ -51,10 +51,35 @@ export interface SurfaceResult extends WorkerResult {
 
 
 const BEAT_TO_SLOT: Record<string, string> = {
+  goal: "goal",
+  operation: "operation",
+  movement: "operation",
+  coming: "coming",
+  trend: "coming",
+  act: "act",
+  worklist: "act",
+  flag: "flag",
   "where does recurring revenue stand right now?": "goal",
   "what is moving it?": "operation",
+  "what moved recurring revenue - and where?": "operation",
+  "what moved recurring revenue — and where?": "operation",
+  "what's coming?": "coming",
+  "what is coming?": "coming",
   "what needs me today?": "act",
+  "who needs me?": "act",
 };
+
+function slotForBeat(label: string): string | null {
+  const text = label.trim().toLowerCase();
+  const exact = BEAT_TO_SLOT[text];
+  if (exact) return exact;
+  if (text.includes("coming") || text.includes("trend")) return "coming";
+  if (text.includes("need") || text.includes("worklist") || text.includes("action")) return "act";
+  if (text.includes("moving") || text.includes("moved") || text.includes("driver")) return "operation";
+  if (text.includes("stand") || text.includes("goal") || text.includes("summary")) return "goal";
+  if (text.includes("flag") || text.includes("risk")) return "flag";
+  return null;
+}
 
 
 function recipeWithOrder(recipe: Record<string, unknown>, order?: string[]): Record<string, unknown> {
@@ -69,8 +94,9 @@ function recipeWithOrder(recipe: Record<string, unknown>, order?: string[]): Rec
         .filter((id): id is string => Boolean(id))
     : [];
   const mapped = order
-    .map((q) => BEAT_TO_SLOT[q.trim().toLowerCase()])
-    .filter((slot): slot is string => Boolean(slot) && slots.includes(slot));
+    .map(slotForBeat)
+    .filter((slot): slot is string => typeof slot === "string")
+    .filter((slot) => slots.includes(slot));
   if (!mapped.length) return recipe;
   const existing =
     Array.isArray(recipe.render_order) && recipe.render_order.length

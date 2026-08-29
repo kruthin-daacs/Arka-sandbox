@@ -12,12 +12,11 @@ import {
   deriveBuild,
   deriveGuardrails,
   deriveModelCells,
-  deriveSurfaceBridge,
   deriveSurfaceItems,
   deriveWorkflowChrome,
   deriveWorklist,
 } from "@/lib/derive";
-import { DEFER, cadenceFor, goalFor, windowFor } from "@/lib/data";
+import { DEFER, bridgeFor, bridgeGapFor, cadenceFor, goalFor, windowFor } from "@/lib/data";
 import { useApp } from "@/lib/store";
 import { RUNNABLE_WORKFLOWS } from "@/lib/types";
 import type { PlanBeat } from "@/lib/types";
@@ -202,7 +201,8 @@ export function Surface() {
 function RevenueSurface() {
   const app = useApp();
   const guardrails = deriveGuardrails();
-  const bridge = deriveSurfaceBridge();
+  const bridge = bridgeFor("revenue");
+  const bridgeGap = bridgeGapFor("revenue");
   const goal = goalFor("revenue");
   const cadence = cadenceFor("revenue");
   const win = windowFor("revenue");
@@ -246,7 +246,7 @@ function RevenueSurface() {
                         <>
                           target{" "}
                           <span style={s`color:var(--ink);font-weight:600`}>
-                            {goal.target}
+                            {goal.targetValue ?? goal.target}
                           </span>
                         </>
                       ) : (
@@ -291,7 +291,7 @@ function RevenueSurface() {
             <div style={s`display:flex;gap:8px;flex-wrap:wrap`}>
               {guardrails.map((g) => (
                 <div
-                  key={g.id}
+                  key={g.key}
                   style={s`display:flex;align-items:center;gap:8px;background:${g.bg};border:1px solid ${g.bd};border-radius:9px;padding:7px 11px`}
                 >
                   <span
@@ -359,7 +359,13 @@ function RevenueSurface() {
               </div>
             ) : (
               <>
-                <MovementBridge bridge={bridge} />
+                <MovementBridge
+                  steps={bridge}
+                  gap={bridgeGap}
+                  metricKey={goal?.name ?? "goal"}
+                  metricLabel={goal?.label ?? "Goal"}
+                  metricUnit={goal?.unit ?? null}
+                />
 
                 <div
                   style={s`display:flex;gap:14px;flex-wrap:wrap;font-size:11px;color:var(--ink-2);margin-top:8px`}
@@ -438,7 +444,7 @@ function RevenueSurface() {
               <div
                 style={s`font-size:13px;font-weight:700;color:var(--ink);margin-bottom:4px`}
               >
-                Nothing to work from yet
+                Worklist — under development
               </div>
               <div
                 style={s`font-size:13px;color:var(--ink-2);line-height:1.5`}
@@ -594,9 +600,11 @@ function RevenueSurface() {
             <div
               style={s`font-size:14px;color:var(--ink-2);line-height:1.5;margin-bottom:13px`}
             >
-              No composed read for this period yet. The reading comes from
-              running this workflow&apos;s skill over its window; the figures
-              below are the model&apos;s stored values, unread.
+              You are looking at the blocks view. The composed reading — this
+              workflow&apos;s skill run over its window, judged and validated —
+              is behind <strong>◈ Judged reading</strong> above. The figures
+              below are the same period&apos;s facts, shown without that reading
+              over them.
             </div>
             <button
               onClick={app.onOpenReview}
@@ -667,7 +675,7 @@ function ActivationSurface() {
                   <>
                     target{" "}
                     <span style={s`color:var(--ink);font-weight:600`}>
-                      {goal.target}
+                      {goal.targetValue ?? goal.target}
                     </span>
                   </>
                 ) : (
@@ -710,7 +718,7 @@ function ActivationSurface() {
           <div style={s`display:flex;gap:8px;flex-wrap:wrap`}>
             {guardrails.map((g) => (
               <div
-                key={g.label}
+                key={g.key}
                 style={s`display:flex;align-items:center;gap:8px;background:${g.bg};border:1px solid ${g.bd};border-radius:9px;padding:7px 11px`}
               >
                 <span

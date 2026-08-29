@@ -12,9 +12,16 @@ const red = (s) => `\x1b[31m${s}\x1b[0m`;
 const WORKFLOWS = ["revenue", "activation"];
 
 
+// Mirrors lib/context/compose.ts. The service names skills after the model
+// SHAPE (bridge_* for revenue, funnel_* for activation), not the workflow.
+const WORKFLOW_SHAPE = { revenue: "bridge", activation: "funnel" };
+
 function resolveSkillFor(workflow, available) {
-  if (available.has(workflow)) return workflow;
-  return available.has("review") ? "review" : null;
+  const shape = WORKFLOW_SHAPE[workflow];
+  for (const name of [workflow, `${shape}_review`, `${shape}_operate`, "review"]) {
+    if (name && available.has(name)) return name;
+  }
+  return null;
 }
 
 
@@ -92,9 +99,20 @@ for (const wf of WORKFLOWS) {
     console.log(`  ${wf.padEnd(11)} ${yellow("no graph")}  ${dim(binding.reason)}`);
     continue;
   }
+  if (!skill) {
+    failed = true;
+    console.log(
+      `  ${wf.padEnd(11)} ${red("no skill")}  ${dim(
+        `nothing in the catalogue (${[...available].join(", ")}) matches ${wf} or ${WORKFLOW_SHAPE[wf]}_*`,
+      )}`,
+    );
+    continue;
+  }
   graphs[wf] = binding;
   const header = listed.find((s) => s.skill_name === skill);
-  const own = skill === wf;
+  // A shape-matched name (bridge_* for revenue) IS this workflow's own skill —
+  // the service names them by shape. Only a bare legacy name is a real fallback.
+  const own = skill === wf || skill?.startsWith(`${WORKFLOW_SHAPE[wf]}_`);
   console.log(
     `  ${wf.padEnd(11)} → ${(skill ?? "none").padEnd(10)} ${dim(`"${header?.name ?? "?"}"`)}` +
       (own ? green("  its own") : yellow("  fallback")),
@@ -102,8 +120,8 @@ for (const wf of WORKFLOWS) {
   if (!own && skill) {
     console.log(
       dim(
-        `              ${wf} has no skill of its own, so it borrows ${skill}. ` +
-          `Add ${wf}.yaml on the service to give it one.`,
+        `              ${wf} resolves to no skill of its own or of its shape ` +
+          `(${WORKFLOW_SHAPE[wf]}_*), so it borrows ${skill}.`,
       ),
     );
   }
@@ -181,8 +199,9 @@ for (const summary of listed) {
   console.log(dim(`\n  RUN — one real query per step, ${skill.cadence ?? "?"} grain`));
   const from = dcg.fromtime;
   const to = dcg.totime;
+  const base = (process.env.CONTEXT_MCP_URL ?? "https://ci.dataactions.ai").replace(/\/+$/, "");
   const url =
-    `${process.env.CONTEXT_MCP_URL}/skills/${encodeURIComponent(name)}/run` +
+    `${base}/skills/${encodeURIComponent(name)}/run` +
     `?context_graph_id=${encodeURIComponent(binding.contextGraphId)}` +
     (from ? `&fromtime=${from}` : "") +
     (to ? `&totime=${to}` : "");

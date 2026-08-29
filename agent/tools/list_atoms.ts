@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { getAtomicInsight, isFailure, listAtomicInsights } from "@/lib/context/client.ts";
 import type { AtomicInsight } from "@/lib/context/types.ts";
+import { contextFailure, ok } from "@/lib/agents/tool_result.ts";
 
 export default defineTool({
   description:
@@ -13,17 +14,17 @@ export default defineTool({
   async execute({ atom_id }) {
     if (atom_id) {
       const one = await getAtomicInsight(atom_id);
-      if (isFailure(one)) return { error: one.error, hint: one.hint };
-      return one;
+      if (isFailure(one)) return contextFailure(one, "list_atoms");
+      return ok(one, "list_atoms");
     }
 
     const all = await listAtomicInsights();
-    if (isFailure(all)) return { error: all.error, hint: all.hint };
+    if (isFailure(all)) return contextFailure(all, "list_atoms");
 
 
     const atoms = all as AtomicInsight[];
     const implemented = atoms.filter((a) => (a.insight_type ?? []).length > 0);
-    return {
+    return ok({
       implemented: implemented.map((a) => ({
         atom_id: a.atomic_insight_id,
         name: a.name,
@@ -32,6 +33,6 @@ export default defineTool({
       not_built_yet: atoms
         .filter((a) => (a.insight_type ?? []).length === 0)
         .map((a) => ({ atom_id: a.atomic_insight_id, name: a.name })),
-    };
+    }, "list_atoms");
   },
 });

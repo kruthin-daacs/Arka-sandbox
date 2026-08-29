@@ -3,13 +3,21 @@
 import { readFileSync } from "node:fs";
 import { validateJudgment } from "../lib/lab/validate.ts";
 
-const [factsPath, judgmentPath, recipePath = "lab/recipes/revenue.surface.recipe.json"] =
-  process.argv.slice(2);
+const args = process.argv.slice(2);
 
-if (!factsPath || !judgmentPath) {
-  console.error("usage: node tools/validate.mjs <facts.json> <judgment.json> [recipe.json]");
-  process.exit(2);
+if (args.includes("--help") || args.includes("-h")) {
+  console.log(
+    "usage: node tools/validate.mjs [facts.json] [judgment.json] [recipe.json]\n" +
+      "defaults: lab/fixtures/revenue/2025-06.facts.json lab/expected/revenue/2025-06.judgment.json lab/recipes/revenue.surface.recipe.json",
+  );
+  process.exit(0);
 }
+
+const [
+  factsPath = "lab/fixtures/revenue/2025-06.facts.json",
+  judgmentPath = "lab/expected/revenue/2025-06.judgment.json",
+  recipePath = "lab/recipes/revenue.surface.recipe.json",
+] = args;
 
 const read = (p) => JSON.parse(readFileSync(p, "utf8"));
 const verdict = validateJudgment({

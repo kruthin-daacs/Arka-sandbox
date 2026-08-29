@@ -7,7 +7,7 @@ description: >-
   or alters a number, and never chooses, adds, reorders, or drops an atom or slot.
 shape: bridge
 altitude: functional
-inputs: [recipe, facts]              # supplied at runtime; NOT contained in this file
+inputs: [recipe, facts]             
 input_schemas:
   recipe: revenue.surface.recipe.json
   facts:  revenue.facts.schema.json
@@ -99,8 +99,14 @@ candidate** for §4.
 - If `leading` present **and** diverging from goal → `surface:true`, `mode:"predictive"`.
   Diverging means the signal and the goal point opposite ways — seats falling while MRR
   rises is the case this exists for. Say it as *if-it-holds*, never as *will*.
-- Else read `trend` for the lead mover: adverse slope beyond a small threshold → `surface:true`,
-  `mode:"directional"`, phrased *if-it-holds* (never as certainty). Else `surface:false`.
+- Else read `velocity[<lead mover>].adverse` — already decided for you by joining the engine's
+  slope verdict against the metric's declared direction. Do not re-derive it from `verdict`.
+  - `adverse:true` → `surface:true`, `mode:"directional"`, phrased *if-it-holds*, never as
+    certainty. Cite `velocity[].verdict`, `velocity[].confidence` and `velocity[].adverse`;
+    say `low` confidence out loud when that is what it says.
+  - `adverse:false` → `surface:false`.
+  - `adverse:null` → undecidable, not benign: `surface:false`, and the gap explaining why is
+    already in `gaps`.
 - `flag_candidate` = true only for a *predictive* diverging signal (a mere trend is directional).
 
 **act** — `ranked`

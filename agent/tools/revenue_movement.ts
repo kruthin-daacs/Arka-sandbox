@@ -4,6 +4,7 @@ import { z } from "zod";
 import { isFailure } from "../../lib/context/client.ts";
 import { loadWorkflowGraph } from "../../lib/context/workflows.ts";
 import { assembleRevenueFacts, type RevenueFacts } from "../../lib/facts/revenue.ts";
+import { contextFailure, fail, ok } from "@/lib/agents/tool_result.ts";
 
 const fmtUsd = (value: number | null | undefined, compact = false): string => {
   if (typeof value !== "number") return "unavailable";
@@ -139,14 +140,19 @@ export default defineTool({
   inputSchema: z.object({}),
   async execute() {
     const graph = await loadWorkflowGraph("revenue");
-    if (isFailure(graph)) return { error: graph.error, hint: graph.hint };
-    if ("reason" in graph) return { error: graph.reason, available: graph.available };
+    if (isFailure(graph)) return contextFailure(graph, "revenue_movement");
+    if ("reason" in graph) {
+      return fail("MISSING_CONTEXT", graph.reason, {
+        details: { available: graph.available },
+        source: "revenue_movement",
+      });
+    }
 
     const facts = await assembleRevenueFacts(graph);
-    return {
+    return ok({
       answer: buildAnswer(facts),
       period: facts.period,
       source: { generated_from: "live context graph + warehouse" },
-    };
+    }, "revenue_movement");
   },
 });

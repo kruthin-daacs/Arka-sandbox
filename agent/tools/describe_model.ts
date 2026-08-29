@@ -8,6 +8,7 @@ import {
   metricDimensions,
   metricGrains,
 } from "@/lib/context/client.ts";
+import { contextFailure, ok } from "@/lib/agents/tool_result.ts";
 
 export default defineTool({
   description:
@@ -20,8 +21,8 @@ export default defineTool({
 
     if (dimension) {
       const values = await dimensionValues(dimension);
-      if (isFailure(values)) return { error: values.error, hint: values.hint };
-      return { dimension, members: values };
+      if (isFailure(values)) return contextFailure(values, "describe_model");
+      return ok({ dimension, members: values }, "describe_model");
     }
 
     if (metric) {
@@ -29,15 +30,15 @@ export default defineTool({
         metricDimensions(metric),
         metricGrains(metric),
       ]);
-      return {
+      return ok({
         metric,
         dimensions: isFailure(dims) ? { error: dims.error } : dims,
         grains: isFailure(grains) ? { error: grains.error } : grains,
-      };
+      }, "describe_model");
     }
 
     const metrics = await listMetrics();
-    if (isFailure(metrics)) return { error: metrics.error, hint: metrics.hint };
-    return { metrics };
+    if (isFailure(metrics)) return contextFailure(metrics, "describe_model");
+    return ok({ metrics }, "describe_model");
   },
 });

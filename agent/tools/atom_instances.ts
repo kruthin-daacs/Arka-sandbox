@@ -7,6 +7,7 @@ import {
   isFailure,
   listAtomInstances,
 } from "@/lib/context/client.ts";
+import { contextFailure, fail, ok } from "@/lib/agents/tool_result.ts";
 
 export default defineTool({
   description:
@@ -19,15 +20,15 @@ export default defineTool({
   async execute({ action, instance_id, atom_id }) {
     if (action === "list") {
       const result = await listAtomInstances(atom_id);
-      if (isFailure(result)) return { error: result.error, hint: result.hint };
-      return { instances: result };
+      if (isFailure(result)) return contextFailure(result, "atom_instances");
+      return ok({ instances: result }, "atom_instances");
     }
 
-    if (!instance_id) return { error: "instance_id is required for get or delete" };
+    if (!instance_id) return fail("MISSING_CONTEXT", "instance_id is required for get or delete", { source: "atom_instances" });
 
     const result =
       action === "get" ? await getAtomInstance(instance_id) : await deleteAtomInstance(instance_id);
-    if (isFailure(result)) return { error: result.error, hint: result.hint };
-    return result;
+    if (isFailure(result)) return contextFailure(result, "atom_instances");
+    return ok(result, "atom_instances");
   },
 });

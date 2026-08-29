@@ -1,6 +1,13 @@
 
 import { formatValue } from "./context/graph.ts";
-import { desiredDirections, driversFor, goalFor, guardrailMetricsFor } from "./data.ts";
+import {
+  addableBeatsLive,
+  desiredDirections,
+  driversFor,
+  goalFor,
+  guardrailMetricsFor,
+  planBeatsLive,
+} from "./data.ts";
 import type { SkillStep } from "./skill/run";
 import type { Workflow } from "./types";
 
@@ -154,14 +161,45 @@ function rowsFor(
 }
 
 
-function inPlanOrder(steps: SkillStep[], order?: string[]): SkillStep[] {
+function normalized(value: string | null | undefined): string {
+  return (value ?? "")
+    .toLowerCase()
+    .replace(/[_—–-]+/g, " ")
+    .replace(/[^\w\s]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function atomKey(value: string | null | undefined): string {
+  const text = normalized(value);
+  return text === "" || text === "—" ? "" : text;
+}
+
+function inPlanOrder(steps: SkillStep[], wf: Workflow, order?: string[]): SkillStep[] {
   if (!order?.length) return steps;
 
-  const rank = new Map(order.map((q, i) => [q, i]));
-  const ranked = steps.filter((s) => rank.has(s.question ?? ""));
-  const rest = steps.filter((s) => !rank.has(s.question ?? ""));
+  const allBeats = [...planBeatsLive("review", wf), ...addableBeatsLive(wf)];
+  const beatByQuestion = new Map(allBeats.map((beat) => [normalized(beat.q), beat]));
+  const questionRank = new Map(order.map((q, i) => [normalized(q), i]));
+  const atomRank = new Map<string, number>();
 
-  ranked.sort((a, b) => (rank.get(a.question ?? "") ?? 0) - (rank.get(b.question ?? "") ?? 0));
+  order.forEach((q, i) => {
+    const beat = beatByQuestion.get(normalized(q));
+    const key = atomKey(beat?.atom);
+    if (key && !atomRank.has(key)) atomRank.set(key, i);
+  });
+
+  const rankOf = (step: SkillStep): number | null => {
+    const byQuestion = questionRank.get(normalized(step.question));
+    if (byQuestion !== undefined) return byQuestion;
+    const byAtom = atomRank.get(atomKey(step.atom));
+    return byAtom ?? null;
+  };
+
+  const ranked = steps.filter((s) => rankOf(s) !== null);
+  const rest = steps.filter((s) => rankOf(s) === null);
+
+  ranked.sort((a, b) => (rankOf(a) ?? 0) - (rankOf(b) ?? 0));
   return [...ranked, ...rest];
 }
 
@@ -174,7 +212,7 @@ export function deriveReviewBeats(
   const units = unitsFor(wf);
   const directions = desiredDirections(wf);
 
-  return inPlanOrder(steps, order).map((step, i) => {
+  return inPlanOrder(steps, wf, order).map((step, i) => {
     const rows = rowsOf(step.data);
     const metric = step.metric_name ?? null;
     const dimension = step.dimension ?? null;

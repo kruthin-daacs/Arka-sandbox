@@ -1,0 +1,56 @@
+{
+  "_note": "Hand-authored GOLDEN judgment for the real 2026-06 fixture. Its value over 2025-06 is that guardrails are now JUDGED rather than null: net_new_mrr and nrr both read nominal against authored thresholds, and both now read improving vs prior (the backend's 2026-08-27 grain fix gave nrr a readable series), so `plain` here is grounded in two nominal verdicts instead of in the absence of any verdict at all. burn_multiple still has no threshold, so it stays unjudged. goal.target is still null, so the tone rule keeps only its guardrail half. Phrasing note: active_paid_seats is SUM(seat_count) over active contracts \u2014 a LEVEL, not a flow \u2014 so it 'stood at 971, up from 777', never 'grew by 971'. A captured model sample wrote the latter and the validator passed it, because both numbers are grounded; grounding is not the same as arithmetic sense. Variance note: goal.variance_flagged is now GROUNDED in the C3 variance atom rather than hardcoded false \u2014 June ARR spans 20,319 (SMB) to 481,376 (Enterprise) across segment, coefficient_of_variation 0.99, level high. That fires the recipe's conditional `spread` atom, which had been unreachable for as long as the flag was a literal. It does not move tone: tone is worst-guardrail-status plus goal-vs-target, and spread is neither. Fragility note: desired_direction lives in the graph's context_data, and a backend re-seed wipes it \u2014 it was reset to null by the 2026-08-27 re-finalize and had to be re-applied. If these guardrail statuses come back null, check that first. Coming note: this slot used to read surface:false because the skill was handed raw trend points and asked to judge a slope by eye. It now reads velocity[<lead mover>] \u2014 the B3 atom's own verdict \u2014 and active_paid_seats is decelerating at high confidence (rate -37.5 -> -15.25 per period), which is the adverse-slope case mode:'directional' exists for. flag_candidate stays false: only a PREDICTIVE diverging leading signal can flag, and a directional bend is not that. This slot never needed ML signals; leading_metrics would only have unlocked the predictive mode, not this one. Determinism note: `adverse` is computed in facts, not left to the skill. When the skill had to join velocity[].verdict against the metric's declared direction itself, identical facts produced mode:'directional' on one run and 'none' on the next. With the join grounded, three consecutive runs all returned directional. Same lesson as the ARPU ratio, the level-vs-flow phrasing and variance_flagged: ground the judgment, do not delegate arithmetic.",
+  "_facts": "lab/fixtures/revenue/2026-06.facts.json",
+  "goal": {
+    "tone": "plain",
+    "flag_candidate": false,
+    "basis": [
+      "guardrails[].status",
+      "goal.target"
+    ]
+  },
+  "operation": {
+    "lead_mover": "active_paid_seats",
+    "concentration": {
+      "segment": "Enterprise",
+      "read": "Enterprise holds 68% of active paid seats against a 79% share of the book, so it is slightly under-represented in the level rather than concentrated in it",
+      "unusual": false
+    },
+    "flag_candidate": false,
+    "phrasing": "Active paid seats stood at 971, up from 777 last period.",
+    "basis": [
+      "movements[].value",
+      "movements[].prior_value",
+      "concentration[].over_index",
+      "base_by_segment"
+    ]
+  },
+  "coming": {
+    "surface": true,
+    "mode": "directional",
+    "flag_candidate": false,
+    "phrasing": "If the deceleration in active paid seats holds, seat growth keeps slowing \u2014 seats are the lead mover, and their per-period rate has gone from -37.5 to -15.25.",
+    "basis": [
+      "velocity.active_paid_seats.adverse",
+      "velocity.active_paid_seats.verdict",
+      "velocity.active_paid_seats.confidence",
+      "trend.active_paid_seats"
+    ]
+  },
+  "act": {
+    "ranked": [],
+    "basis": [
+      "act_candidates"
+    ]
+  },
+  "flag": {
+    "slot": "goal",
+    "won_by": "calm",
+    "one_liner": "Nothing needs you this period \u2014 steady month.",
+    "basis": [
+      "guardrails[].status",
+      "concentration[].over_index",
+      "leading"
+    ]
+  }
+}
