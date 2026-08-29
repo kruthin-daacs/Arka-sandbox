@@ -1,46 +1,80 @@
+"use client";
+
+import { Insight } from "da-insight-sdk";
+
 import { s } from "@/lib/css";
-import type { deriveBridge } from "@/lib/derive";
-import { SdkGap } from "./SdkGap";
+import { ChartTypes } from "@/lib/insight/kinds";
+import type { BridgeStep } from "@/lib/types";
 
-type Bridge = ReturnType<typeof deriveBridge>;
+// da-insight-sdk 1.1.0 added a WATERFALL chart, so this no longer hand-draws
+// one. Its buildBridge() diffs CONSECUTIVE rows — it was written for a single
+// metric across periods — while this chart bridges different metrics into one
+// total (opening ARR, then each mover, then closing). Feeding it the RUNNING
+// TOTAL after each mover makes those consecutive diffs come out as the movers
+// themselves, which is the same chart by a different route. The SDK appends its
+// own closing bar, so the Closing step is dropped here rather than sent twice.
+function toRunningTotals(steps: BridgeStep[], label: string) {
+  const opening = steps.find((step) => step.kind === "full");
+  if (!opening) return [];
 
+  // adaptBridge stores magnitudes and carries the sign in `kind`.
+  const signed = (step: BridgeStep) =>
+    step.kind === "neg" ? -step.val : step.kind === "flat" ? 0 : step.val;
 
-export function MovementBridge({ bridge }: { bridge: Bridge }) {
-  return (
-    <div>
-      <SdkGap
-        label="no floating waterfall"
-        reason="da-insight-sdk's BAR/MIXED types draw every bar from zero — IConfig has no offset/base. This chart floats each mover at the running total with dashed connectors carrying it across, so it reconciles opening to closing. Through the SDK it would rank four numbers instead, which is the one thing the chart exists not to do."
-      />
-      <div style={s`position:relative;width:100%;min-width:460px;height:242px`}>
-      <div style={s`position:absolute;left:4%;right:4%;top:214px;height:1px;background:var(--border)`} />
+  const movers = steps.filter((step) => step.kind !== "full");
 
-      {bridge.conns.map((c, i) => (
-        <div
-          key={`c${i}`}
-          style={s`position:absolute;left:${c.leftPct};width:${c.widthPct};top:${c.top}px;border-top:1.2px dashed var(--mark-base)`}
-        />
-      ))}
+  let running = opening.val;
+  const rows: Record<string, string | number>[] = [{ date: "Opening", [label]: running }];
+  for (const mover of movers) {
+    running += signed(mover);
+    rows.push({ date: mover.name, [label]: Math.round(running * 100) / 100 });
+  }
+  return rows;
+}
 
-      {bridge.bars.map((b) => (
-        <div key={b.name}>
-          <div
-            className="num"
-            style={s`position:absolute;left:${b.leftPct};top:${b.valTop}px;width:52px;text-align:center;font-size:11px;font-weight:600;color:${b.vfill}`}
-          >
-            {b.val}
-          </div>
-          <div
-            style={s`position:absolute;left:${b.leftPct};top:${b.top}px;width:52px;height:${b.h}px;background:${b.fill};border-radius:3px`}
-          />
-          <div
-            style={s`position:absolute;left:${b.leftPct};top:222px;width:52px;text-align:center;font-size:11px;font-weight:600;color:var(--ink-2)`}
-          >
-            {b.name}
-          </div>
-        </div>
-      ))}
+export function MovementBridge({
+  steps,
+  gap,
+  metricKey,
+  metricLabel,
+  metricUnit,
+}: {
+  steps: BridgeStep[];
+  /** Why there are no steps, from adaptBridge. Null when the bridge drew. */
+  gap?: string | null;
+  metricKey: string;
+  metricLabel: string;
+  metricUnit?: string | null;
+}) {
+  // The SDK needs an opening and at least one mover to have a bridge at all.
+  const data = toRunningTotals(steps, metricLabel);
+  if (data.length < 2) {
+    return (
+      <div
+        style={s`font-size:13px;color:var(--ink-2);line-height:1.5;background:var(--sunk);border:1px dashed var(--border-3);border-radius:10px;padding:11px 13px`}
+      >
+        <strong>No movement bridge this period.</strong>{" "}
+        {gap ?? "It needs an opening figure and at least one mover that declares which way is good."}{" "}
+        This is not a flat month — the bridge is withheld rather than drawn from figures that
+        do not add up.
       </div>
+    );
+  }
+
+  return (
+    <div style={s`height:242px;width:100%;min-width:460px`}>
+      <Insight
+        type={ChartTypes.WATERFALL}
+        metrics={[
+          {
+            metricKey,
+            metricLabel,
+            ...(metricUnit ? { metricUnit } : {}),
+          },
+        ]}
+        data={data}
+        options={{ hideCard: true, hideTitle: true }}
+      />
     </div>
   );
 }

@@ -68,6 +68,10 @@ export interface GuardrailMetric {
   name: string;
   unit?: string | null;
   value?: number | null;
+  target?: number | null;
+  // Added backend-side 2026-08-27. Without it a threshold alone cannot yield a
+  // breach verdict, since which side of it counts as a breach is undeclared.
+  desired_direction?: string | null;
 }
 
 export interface InputLeverMetric {

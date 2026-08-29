@@ -1,0 +1,45 @@
+{
+  "_note": "Expected judgment for the movement-first recipe variant. Judgment calls intentionally match the baseline; this fixture validates that recipe render_order can vary independently from judgment semantics.",
+  "_facts": "lab/fixtures/revenue/2025-06.facts.json",
+  "_recipe": "lab/recipes/variants/revenue.surface.movement-first.recipe.json",
+
+  "goal": {
+    "tone": "plain",
+    "flag_candidate": false,
+    "basis": ["goal.value", "goal.target", "guardrails[].status"]
+  },
+  "operation": {
+    "lead_mover": "churned_mrr",
+    "concentration": {
+      "segment": "Mid-market",
+      "read": "Mid-market carries most of churn while holding a small share of the book",
+      "unusual": true
+    },
+    "flag_candidate": true,
+    "phrasing": "Churn of 4539.6 led the period, and 51.81% of it sat in Mid-market, a segment that is 4.63% of the book.",
+    "basis": [
+      "movements[churned_mrr].value",
+      "movements[churned_mrr].prior_value",
+      "concentration[churned_mrr].over_index",
+      "concentration[churned_mrr].share_of_mover",
+      "base_by_segment"
+    ]
+  },
+  "coming": {
+    "surface": true,
+    "mode": "directional",
+    "flag_candidate": false,
+    "phrasing": "Churn has risen across the last three periods; if it holds, the drag grows.",
+    "basis": ["trend[churned_mrr][]"]
+  },
+  "act": {
+    "ranked": [],
+    "basis": ["act_candidates"]
+  },
+  "flag": {
+    "slot": "operation",
+    "won_by": "surprise",
+    "one_liner": "Churn is concentrated in Mid-market — 51.81% of it, from 4.63% of the book.",
+    "basis": ["concentration[churned_mrr].over_index", "base_by_segment"]
+  }
+}

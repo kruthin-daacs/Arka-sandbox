@@ -4,7 +4,7 @@ import type { BridgeStep, FunnelTrack, ModelTag, PlanBeat, Workflow } from "../t
 import { RUNNABLE_WORKFLOWS } from "../types.ts";
 import {
   adaptActGuardrails,
-  adaptBridge,
+  bridgeOrReason,
   adaptFunnel,
   adaptModelTags,
   adaptPlanBeats,
@@ -36,6 +36,7 @@ import {
   allMetricNames,
   type NamedFunnel,
 } from "./graph.ts";
+import { assembleRevenueFacts, type RevenueFacts } from "../facts/revenue.ts";
 import {
   isImplemented,
   type AtomicInsight,
@@ -101,7 +102,13 @@ export interface ComposedGoal {
   value: string;
   raw: number | null;
   target: number | null;
+  targetValue: string | null;
   unit: string | null;
+  // The prior period's level. For a stock metric this IS the bridge's opening
+  // balance, and carrying it is what lets adaptBridge stop deriving an opening
+  // as `closing - net` — an arithmetic identity that always "closes" and
+  // therefore proves nothing about whether the movers explain the move.
+  prior: number | null;
 }
 
 export interface WorkflowContext {
@@ -163,6 +170,52 @@ const composeNamed = (
   unit: m.unit,
 });
 
+const composeFactsGoal = (facts: RevenueFacts, unit: string | null): ComposedGoal | null => {
+  if (!facts.goal.metric) return null;
+  const displayUnit = facts.goal.unit ?? unit;
+  return {
+    name: facts.goal.metric,
+    label: metricLabel(facts.goal.metric),
+    value: formatValue(facts.goal.value, displayUnit),
+    raw: facts.goal.value,
+    target: facts.goal.target,
+    targetValue: facts.goal.target === null ? null : formatValue(facts.goal.target, displayUnit),
+    unit: displayUnit,
+    prior: facts.goal.prior,
+  };
+};
+
+const composeFactsMovement = (
+  m: RevenueFacts["movements"][number],
+  unit: string | null,
+): ComposedGuardrail => ({
+  id: m.metric,
+  label: metricLabel(m.metric),
+  val: formatValue(m.value, unit),
+  raw: m.value,
+  unit,
+});
+
+const composeFactsGuardrail = (g: RevenueFacts["guardrails"][number]): ComposedGuardrail => ({
+  id: g.name,
+  label: metricLabel(g.name),
+  val: formatValue(g.value, g.unit),
+  raw: g.value,
+  unit: g.unit,
+});
+
+async function factsForOverlay(
+  workflow: Workflow,
+  graph: ContextGraph,
+): Promise<RevenueFacts | null> {
+  if (workflow !== "revenue") return null;
+  try {
+    return await assembleRevenueFacts(graph);
+  } catch {
+    return null;
+  }
+}
+
 
 export async function composeWorkflow(workflow: Workflow): Promise<WorkflowContext> {
   const empty = (miss: string, note: string): WorkflowContext => ({
@@ -196,6 +249,31 @@ export async function composeWorkflow(workflow: Workflow): Promise<WorkflowConte
   const g = graph as ContextGraph;
   const window = graphWindow(g);
   const goal = goalValue(g);
+  const facts = await factsForOverlay(workflow, g);
+  const composedGoal = facts ? composeFactsGoal(facts, goal?.unit ?? null) : goal
+    ? {
+        name: goal.name,
+        label: metricLabel(goal.name),
+        value: formatValue(goal.value, goal.unit),
+        raw: goal.value,
+        target: goal.target,
+        targetValue: goal.target === null ? null : formatValue(goal.target, goal.unit),
+        unit: goal.unit,
+        // The graph publishes one figure per metric, not a prior. Null here
+        // means "unknown", which adaptBridge treats as "no bridge" rather than
+        // inventing an opening.
+        prior: null,
+      }
+    : null;
+  const composedDrivers = facts
+    ? facts.movements.map((m) => {
+        const declared = g.dcg_config.driver_metrics?.find((d) => d.name === m.metric);
+        return composeFactsMovement(m, declared?.unit ?? null);
+      })
+    : driverValues(g).map(composeNamed);
+  const composedGuardrails = facts
+    ? facts.guardrails.map(composeFactsGuardrail)
+    : guardrailValues(g).map(composeNamed);
 
   return {
     workflow,
@@ -203,19 +281,10 @@ export async function composeWorkflow(workflow: Workflow): Promise<WorkflowConte
     contextGraphId: g.context_graph_id,
     cadence: graphCadence(g),
     window,
-    goal: goal
-      ? {
-          name: goal.name,
-          label: metricLabel(goal.name),
-          value: formatValue(goal.value, goal.unit),
-          raw: goal.value,
-          target: goal.target,
-          unit: goal.unit,
-        }
-      : null,
-    drivers: driverValues(g).map(composeNamed),
+    goal: composedGoal,
+    drivers: composedDrivers,
     driverDirections: driverValues(g).map((d) => d.direction),
-    guardrails: guardrailValues(g).map(composeNamed),
+    guardrails: composedGuardrails,
     funnels: computedFunnels(g).map(composeFunnel),
     slices: dimensionNames(g),
     sliceMembers: Object.fromEntries(
@@ -302,9 +371,22 @@ export interface Recipe {
 }
 
 
+// Our kind names on the left, the service's on the right.
 const KIND_TO_SKILL: Partial<Record<string, string>> = { review: "review", surface: "operate" };
 
+// The service names a skill after the SHAPE of the model it reads, not after the
+// workflow: revenue is a bridge (movements decomposed against a goal) and
+// activation is a funnel (stage-to-stage conversion), so the catalogue is
+// bridge_operate / bridge_review / funnel_operate / funnel_review. Two
+// workflows of the same shape would share a skill, which is the point.
+const WORKFLOW_SHAPE: Record<Workflow, string> = { revenue: "bridge", activation: "funnel" };
 
+/**
+ * Most specific name first. Returns null when the catalogue has nothing —
+ * never a name that is merely plausible, because a name the service does not
+ * serve reads downstream as "the skill failed to load" rather than "no skill is
+ * declared for this workflow", and those want different messages.
+ */
 async function resolveSkillFor(
   kind: string,
   wf: Workflow,
@@ -313,18 +395,14 @@ async function resolveSkillFor(
   const generic = KIND_TO_SKILL[kind];
   if (!generic) return null;
 
+  const candidates = [
+    `${generic}-${wf}`,              // operate-revenue — a per-workflow override
+    `${WORKFLOW_SHAPE[wf]}_${generic}`, // bridge_operate — how the service names them
+    wf,                              // revenue — earlier convention
+    generic,                         // operate — earlier convention
+  ];
 
-  const specific = `${generic}-${wf}`;
-  if (available.has(specific)) return specific;
-
-
-  if (kind === "review" && available.has(wf)) return wf;
-
-
-  if (kind === "surface") {
-    return wf === "activation" && available.has(generic) ? generic : null;
-  }
-  return available.has(generic) ? generic : generic;
+  return candidates.find((name) => available.has(name)) ?? null;
 }
 
 
@@ -621,6 +699,9 @@ export interface WorkflowSections {
   guardrails: ChipGuardrail[];
   funnel: FunnelTrack[];
   bridge: BridgeStep[];
+  // Why the bridge is empty, when it is. An empty chart with no reason reads as
+  // "nothing happened"; this says which claim could not be made.
+  bridgeGap: string | null;
   modelTags: { metrics: ModelTag[]; slices: ModelTag[]; things: ModelTag[] };
 }
 
@@ -638,10 +719,12 @@ export interface ContextPayload {
 }
 
 function sectionsFor(ctx: WorkflowContext, model: ModelScope): WorkflowSections {
+  const bridgeRead = bridgeOrReason(ctx);
   return {
     guardrails: adaptActGuardrails(ctx),
     funnel: adaptFunnel(ctx),
-    bridge: adaptBridge(ctx),
+    bridge: bridgeRead.steps,
+    bridgeGap: bridgeRead.reason,
     modelTags: adaptModelTags(ctx, model.metricsByScope),
   };
 }
@@ -735,6 +818,7 @@ function blankSectionsFor(): WorkflowSections {
     guardrails: [],
     funnel: [],
     bridge: [],
+    bridgeGap: null,
     modelTags: { metrics: [], slices: [], things: [] },
   };
 }

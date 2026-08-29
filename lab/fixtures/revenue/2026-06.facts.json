@@ -1,0 +1,467 @@
+{
+  "workflow": "Revenue Engine",
+  "shape": "bridge",
+  "period": {
+    "current": "2026-06",
+    "prior": "2026-05",
+    "grain": "month"
+  },
+  "goal": {
+    "metric": "arr",
+    "value": 608245.7999999999,
+    "unit": "$",
+    "target": null,
+    "prior": 357523.56000000006,
+    "variance_flagged": true,
+    "spread": {
+      "dimension": "segment",
+      "level": "high",
+      "coefficient_of_variation": 0.9871327253427679,
+      "min": 20319.24,
+      "max": 481376.04,
+      "avg": 202748.59999999998,
+      "basis": "C3 variance of arr across segment over 2026-06-01..2026-06-30"
+    }
+  },
+  "guardrails": [
+    {
+      "name": "net_new_mrr",
+      "value": 46354.26,
+      "unit": "$",
+      "threshold": 0,
+      "direction": "up",
+      "status": "nominal",
+      "status_basis": "46354.26 vs authored threshold 0 (higher is better) — met. Only one threshold is authored, so this guardrail can read nominal or critical and never watchful.",
+      "prior": 17621.83,
+      "vs_prior": "improving"
+    },
+    {
+      "name": "nrr",
+      "value": 1.1016445461664122,
+      "unit": "%",
+      "threshold": 1,
+      "direction": "up",
+      "status": "nominal",
+      "status_basis": "1.1016445461664122 vs authored threshold 1 (higher is better) — met. Only one threshold is authored, so this guardrail can read nominal or critical and never watchful.",
+      "prior": 0.7381575823700706,
+      "vs_prior": "improving"
+    },
+    {
+      "name": "burn_multiple",
+      "value": -0.2703,
+      "unit": "x",
+      "threshold": null,
+      "direction": "down",
+      "status": null,
+      "status_basis": "no threshold authored on the context graph (guardrail_metrics[].target is null), so no breach verdict exists",
+      "prior": -0.4006905544618994,
+      "vs_prior": "worsening"
+    }
+  ],
+  "movements": [
+    {
+      "name": "active_paid_seats",
+      "metric": "active_paid_seats",
+      "kind": "add",
+      "value": 971,
+      "prior_value": 777,
+      "by_segment": {
+        "SMB": 71,
+        "Mid-market": 239,
+        "Enterprise": 661
+      }
+    },
+    {
+      "name": "arpu",
+      "metric": "arpu",
+      "kind": "add",
+      "value": 52.20097837281153,
+      "prior_value": 38.34444015444016,
+      "by_segment": {
+        "SMB": 23.84887323943662,
+        "Mid-market": 37.15150627615063,
+        "Enterprise": 60.687851739788194
+      }
+    },
+    {
+      "name": "nrr",
+      "metric": "nrr",
+      "kind": "add",
+      "value": 1.1016445461664122,
+      "prior_value": 0.7381575823700706,
+      "by_segment": {
+        "SMB": 1.694351453912402,
+        "Mid-market": 1.1027854244609294,
+        "Enterprise": 1.0571845022485613
+      }
+    },
+    {
+      "name": "grr",
+      "metric": "grr",
+      "kind": "add",
+      "value": 0.9895400459762708,
+      "prior_value": 0.6603509169029234,
+      "by_segment": {
+        "SMB": 0.8448619859051814,
+        "Mid-market": 0.9915859028659822,
+        "Enterprise": 1
+      }
+    }
+  ],
+  "base_by_segment": {
+    "SMB": 0.0334,
+    "Mid-market": 0.1752,
+    "Enterprise": 0.7914
+  },
+  "base_by_segment_absolute": {
+    "SMB": 20319.24,
+    "Mid-market": 106550.51999999999,
+    "Enterprise": 481376.04
+  },
+  "concentration": [
+    {
+      "movement": "active_paid_seats",
+      "segment": "Enterprise",
+      "share_of_mover": 0.6807,
+      "share_of_base": 0.7914,
+      "over_index": 0.8602,
+      "outlier": null
+    }
+  ],
+  "trend": {
+    "arr": [
+      {
+        "period": "2025-10-01",
+        "value": 628230.6000000001
+      },
+      {
+        "period": "2025-11-01",
+        "value": 497575.20000000007
+      },
+      {
+        "period": "2025-12-01",
+        "value": 425724.60000000003
+      },
+      {
+        "period": "2026-01-01",
+        "value": 1248517.3199999998
+      },
+      {
+        "period": "2026-02-01",
+        "value": 426957.24
+      },
+      {
+        "period": "2026-03-01",
+        "value": 813748.0800000001
+      },
+      {
+        "period": "2026-04-01",
+        "value": 372645.24000000005
+      },
+      {
+        "period": "2026-05-01",
+        "value": 357523.56000000006
+      },
+      {
+        "period": "2026-06-01",
+        "value": 608245.7999999999
+      }
+    ],
+    "active_paid_seats": [
+      {
+        "period": "2025-10-01",
+        "value": 1182
+      },
+      {
+        "period": "2025-11-01",
+        "value": 1050
+      },
+      {
+        "period": "2025-12-01",
+        "value": 778
+      },
+      {
+        "period": "2026-01-01",
+        "value": 2178
+      },
+      {
+        "period": "2026-02-01",
+        "value": 1032
+      },
+      {
+        "period": "2026-03-01",
+        "value": 1534
+      },
+      {
+        "period": "2026-04-01",
+        "value": 766
+      },
+      {
+        "period": "2026-05-01",
+        "value": 777
+      },
+      {
+        "period": "2026-06-01",
+        "value": 971
+      }
+    ],
+    "arpu": [
+      {
+        "period": "2025-10-01",
+        "value": 44.291497461928934
+      },
+      {
+        "period": "2025-11-01",
+        "value": 39.49009523809524
+      },
+      {
+        "period": "2025-12-01",
+        "value": 45.60032133676093
+      },
+      {
+        "period": "2026-01-01",
+        "value": 47.77002295684113
+      },
+      {
+        "period": "2026-02-01",
+        "value": 34.47652131782945
+      },
+      {
+        "period": "2026-03-01",
+        "value": 44.206219035202096
+      },
+      {
+        "period": "2026-04-01",
+        "value": 40.54016971279374
+      },
+      {
+        "period": "2026-05-01",
+        "value": 38.34444015444016
+      },
+      {
+        "period": "2026-06-01",
+        "value": 52.20097837281153
+      }
+    ],
+    "nrr": [
+      {
+        "period": "2025-10-01",
+        "value": 1.0109929655063394
+      },
+      {
+        "period": "2025-11-01",
+        "value": 0.849376964445858
+      },
+      {
+        "period": "2025-12-01",
+        "value": 0.744248401844857
+      },
+      {
+        "period": "2026-01-01",
+        "value": 1.1808702723077336
+      },
+      {
+        "period": "2026-02-01",
+        "value": 0.8273863620887019
+      },
+      {
+        "period": "2026-03-01",
+        "value": 0.4915256670245899
+      },
+      {
+        "period": "2026-04-01",
+        "value": 0.8322004520121263
+      },
+      {
+        "period": "2026-05-01",
+        "value": 0.7381575823700706
+      },
+      {
+        "period": "2026-06-01",
+        "value": 1.1016445461664122
+      }
+    ],
+    "grr": [
+      {
+        "period": "2025-10-01",
+        "value": 0.9725705890284215
+      },
+      {
+        "period": "2025-11-01",
+        "value": 0.7735067346289722
+      },
+      {
+        "period": "2025-12-01",
+        "value": 0.6247451250609839
+      },
+      {
+        "period": "2026-01-01",
+        "value": 0.9357100202864955
+      },
+      {
+        "period": "2026-02-01",
+        "value": 0.7997901256473936
+      },
+      {
+        "period": "2026-03-01",
+        "value": 0.41525005594013925
+      },
+      {
+        "period": "2026-04-01",
+        "value": 0.7474076252198345
+      },
+      {
+        "period": "2026-05-01",
+        "value": 0.6603509169029234
+      },
+      {
+        "period": "2026-06-01",
+        "value": 0.9895400459762708
+      }
+    ],
+    "net_new_mrr": [
+      {
+        "period": "2025-10-01",
+        "value": 81069.51
+      },
+      {
+        "period": "2025-11-01",
+        "value": 45588.600000000006
+      },
+      {
+        "period": "2025-12-01",
+        "value": 41671.090000000004
+      },
+      {
+        "period": "2026-01-01",
+        "value": 34710.40000000001
+      },
+      {
+        "period": "2026-02-01",
+        "value": 1345.3499999999976
+      },
+      {
+        "period": "2026-03-01",
+        "value": 47906.939999999995
+      },
+      {
+        "period": "2026-04-01",
+        "value": 6404.38
+      },
+      {
+        "period": "2026-05-01",
+        "value": 17621.83
+      },
+      {
+        "period": "2026-06-01",
+        "value": 46354.26
+      }
+    ],
+    "burn_multiple": [
+      {
+        "period": "2025-10-01",
+        "value": 0.009831768647259207
+      },
+      {
+        "period": "2025-11-01",
+        "value": -0.05960104792279941
+      },
+      {
+        "period": "2025-12-01",
+        "value": -0.10252321613537506
+      },
+      {
+        "period": "2026-01-01",
+        "value": -0.31379677752681223
+      },
+      {
+        "period": "2026-02-01",
+        "value": -5.037028778137049
+      },
+      {
+        "period": "2026-03-01",
+        "value": -0.18866951566237936
+      },
+      {
+        "period": "2026-04-01",
+        "value": -1.240310407356632
+      },
+      {
+        "period": "2026-05-01",
+        "value": -0.4006905544618994
+      }
+    ]
+  },
+  "velocity": {
+    "arr": {
+      "metric": "arr",
+      "verdict": "stable",
+      "desired_direction": "up",
+      "adverse": false,
+      "confidence": "high",
+      "rate_per_period": 45322.139999999985,
+      "early_half_avg_delta": -50318.34000000004,
+      "late_half_avg_delta": 45322.139999999985,
+      "basis": "B3 velocity of arr over 2025-10-01..2026-06-30 at month grain"
+    },
+    "active_paid_seats": {
+      "metric": "active_paid_seats",
+      "verdict": "decelerating",
+      "desired_direction": "up",
+      "adverse": true,
+      "confidence": "high",
+      "rate_per_period": -15.25,
+      "early_half_avg_delta": -37.5,
+      "late_half_avg_delta": -15.25,
+      "basis": "B3 velocity of active_paid_seats over 2025-10-01..2026-06-30 at month grain"
+    },
+    "arpu": {
+      "metric": "arpu",
+      "verdict": "accelerating",
+      "desired_direction": "up",
+      "adverse": false,
+      "confidence": "high",
+      "rate_per_period": 4.431114263745519,
+      "early_half_avg_delta": -2.4537440360248706,
+      "late_half_avg_delta": 4.431114263745519,
+      "basis": "B3 velocity of arpu over 2025-10-01..2026-06-30 at month grain"
+    },
+    "nrr": {
+      "metric": "nrr",
+      "verdict": "accelerating",
+      "desired_direction": "up",
+      "adverse": false,
+      "confidence": "high",
+      "rate_per_period": 0.06856454601942757,
+      "early_half_avg_delta": -0.04590165085440939,
+      "late_half_avg_delta": 0.06856454601942757,
+      "basis": "B3 velocity of nrr over 2025-10-01..2026-06-30 at month grain"
+    },
+    "grr": {
+      "metric": "grr",
+      "verdict": "stable",
+      "desired_direction": "up",
+      "adverse": false,
+      "confidence": "high",
+      "rate_per_period": 0.04743748008221929,
+      "early_half_avg_delta": -0.04319511584525698,
+      "late_half_avg_delta": 0.04743748008221929,
+      "basis": "B3 velocity of grr over 2025-10-01..2026-06-30 at month grain"
+    }
+  },
+  "leading": null,
+  "act_candidates": [],
+  "gaps": [
+    "guardrails[].status is null for 1 of 3 guardrails (burn_multiple): see each one's status_basis. The skill's tone rule loses severity input for those.",
+    "goal.target is null: the graph declares no plan line, so goal-vs-target is unavailable and the tone rule loses that half of its input.",
+    "act_candidates is empty because the graph authors no act_rules — the field does not exist on the backend's DcgConfig, and the per-entity risk signals that would fill it (usage drop, seat limit, renewal date, value at risk) come from the ML signals layer, which is out of scope for now. The `act` slot is UNDER DEVELOPMENT and will populate once those signals land. Empty here means the input does not exist, not that the period was quiet.",
+    "leading is null: the graph authors no leading_metrics, so nothing forward-looking is grounded and the skill's `coming` slot must stay descriptive.",
+    "no concentration is reported for arpu, nrr, grr: they are ratio metric(s), so segment values do not sum to the total and no share-of-movement can be taken from them. This is not a missing read — the figure does not exist.",
+    "no outlier verdict for active_paid_seats, arpu, nrr, grr across segment: insufficient population for outlier detection. concentration[].outlier is null for those, which means UNKNOWN — do not read it as \"no outlier\".",
+    "the series could not be read for 1 metric(s) (burn_multiple), so their value falls back to the context graph's figure for the WHOLE window 2026-01-01..2026-06-30, while prior remains a single month. Those two are different units of time — do not read a change between them."
+  ],
+  "_source": {
+    "context_graph_id": "dcg_cbb0c41a94d7",
+    "generated_from": "live context graph + warehouse"
+  }
+}

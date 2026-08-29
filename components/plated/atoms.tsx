@@ -285,9 +285,11 @@ export function ActList({ data, fills }: { data: unknown; fills: Record<string, 
   if (candidates.length === 0) {
     return (
       <Empty>
-        Nothing is ranked for attention. This workspace models no per-entity risk signal
-        (usage drop, seat limit, renewal date) and no value at risk, so there is nothing to
-        rank — not an empty week.
+        <strong>Under development.</strong> Ranking accounts for attention needs a per-entity
+        risk signal — usage drop, seat limit, renewal date — and a value at risk. Those come
+        from the ML signals layer, which is not in scope yet, so the intelligence backend has
+        nowhere to declare them. This panel will fill in once those signals land. It is empty
+        because the input does not exist, not because the period was quiet.
       </Empty>
     );
   }

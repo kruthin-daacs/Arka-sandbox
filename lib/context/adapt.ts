@@ -10,15 +10,26 @@ import type { ComposedFunnel, WorkflowContext } from "./compose.ts";
 import { formatValue, metricLabel } from "./graph.ts";
 
 
-export type ChipGuardrail = ActGuardrail & { id: string };
+// `id` is the metric name, which is NOT unique across this list: a metric can be
+// declared as both a driver and a guardrail on the same graph (revenue does
+// exactly that with nrr), and the two chips mean different things. `key` carries
+// the role so React can tell them apart.
+export type ChipGuardrail = ActGuardrail & {
+  id: string;
+  role: "goal" | "driver" | "guardrail";
+  key: string;
+};
 
 
 export function adaptActGuardrails(ctx: WorkflowContext): ChipGuardrail[] {
   const chips: ChipGuardrail[] = [];
 
   if (ctx.goal) {
+    const id = ctx.usedMetrics[0] ?? "goal";
     chips.push({
-      id: ctx.usedMetrics[0] ?? "goal",
+      id,
+      role: "goal",
+      key: `goal:${id}`,
       label: ctx.goal.label,
       val: ctx.goal.value,
       ...goalSeverity(ctx.goal.raw, ctx.goal.target),
@@ -26,10 +37,26 @@ export function adaptActGuardrails(ctx: WorkflowContext): ChipGuardrail[] {
   }
 
   for (const d of ctx.drivers) {
-    chips.push({ id: d.id, label: d.label, val: d.val, sev: "nominal", neutral: true });
+    chips.push({
+      id: d.id,
+      role: "driver",
+      key: `driver:${d.id}`,
+      label: d.label,
+      val: d.val,
+      sev: "nominal",
+      neutral: true,
+    });
   }
   for (const g of ctx.guardrails) {
-    chips.push({ id: g.id, label: g.label, val: g.val, sev: "nominal", neutral: true });
+    chips.push({
+      id: g.id,
+      role: "guardrail",
+      key: `guardrail:${g.id}`,
+      label: g.label,
+      val: g.val,
+      sev: "nominal",
+      neutral: true,
+    });
   }
 
   return chips;
@@ -93,19 +120,76 @@ export function adaptFunnel(ctx: WorkflowContext): FunnelTrack[] {
 }
 
 
+// A movement bridge is a claim: this opening, plus these movers, gives that
+// closing. It is only honest if the arithmetic actually holds.
+//
+// This used to derive the opening as `closing - net`. That is an identity — it
+// closes for ANY set of movers, so the chart always drew and never checked
+// anything. It was drawing an opening ARR of 607,220.51 built by summing a seat
+// count and three ratios into a currency total, and nothing objected.
+//
+// Now the opening is the prior period's actual level and the movers have to
+// explain the gap between the two. When they do not, there is no bridge to
+// draw and the reason is returned instead of a picture.
 export function adaptBridge(ctx: WorkflowContext): BridgeStep[] {
-  if (!ctx.goal || ctx.goal.raw === null || ctx.drivers.length < 2) return [];
+  return bridgeOrReason(ctx).steps;
+}
+
+export interface BridgeRead {
+  steps: BridgeStep[];
+  reason: string | null;
+}
+
+// How far the movers may miss the move before the bridge is a fiction. Half a
+// percent of the move absorbs rounding without absorbing a missing driver.
+const BRIDGE_TOLERANCE = 0.005;
+
+export function bridgeOrReason(ctx: WorkflowContext): BridgeRead {
+  const none = (reason: string): BridgeRead => ({ steps: [], reason });
+
+  if (!ctx.goal || ctx.goal.raw === null) {
+    return none("no goal figure for this period, so there is nothing to bridge to.");
+  }
+  if (ctx.goal.prior === null) {
+    return none(
+      `no opening balance: the prior period's ${ctx.goal.label} is unknown, and an opening ` +
+        "derived from the closing would close by construction and prove nothing.",
+    );
+  }
+  if (ctx.drivers.length < 2) {
+    return none("fewer than two movers, which is a change rather than a bridge.");
+  }
 
   const movers = ctx.drivers.filter((d) => d.raw !== null);
-  if (movers.length !== ctx.drivers.length) return [];
+  if (movers.length !== ctx.drivers.length) {
+    const missing = ctx.drivers.filter((d) => d.raw === null).map((d) => d.label);
+    return none(`${missing.join(", ")} could not be read this period, so the movers are incomplete.`);
+  }
 
-  // Every driver must declare which way is good, or these are not movers.
+  // Every mover must declare which way is good, or these are not movers.
   const directions = ctx.driverDirections ?? [];
-  if (directions.length !== ctx.drivers.length || directions.some((d) => !d)) return [];
+  if (directions.length !== ctx.drivers.length || directions.some((d) => !d)) {
+    return none("not every mover declares a desired direction, so their signs are unknown.");
+  }
 
+  const opening = ctx.goal.prior;
   const closing = ctx.goal.raw;
+  const move = closing - opening;
   const net = movers.reduce((sum, m) => sum + (m.raw ?? 0), 0);
-  const opening = closing - net;
+  const gap = net - move;
+  const slack = Math.max(1, Math.abs(move) * BRIDGE_TOLERANCE);
+
+  // The check that the old identity made impossible: do the movers explain the
+  // move? Mixed units fail here too — summing seats and ratios into a currency
+  // total lands nowhere near the currency move, which is the correct verdict.
+  if (Math.abs(gap) > slack) {
+    return none(
+      `the movers do not explain the move: ${ctx.goal.label} went ${formatValue(opening, ctx.goal.unit)} → ` +
+        `${formatValue(closing, ctx.goal.unit)} (${formatValue(move, ctx.goal.unit)}), but ` +
+        `${movers.map((m) => m.label).join(" + ")} sum to ${formatValue(net, ctx.goal.unit)} — ` +
+        `a gap of ${formatValue(gap, ctx.goal.unit)}. Drawing it would invent an opening.`,
+    );
+  }
 
   const money = (v: number) => formatValue(Math.abs(v), ctx.goal?.unit ?? null);
   const signed = (v: number) => `${v >= 0 ? "+" : "−"}${money(v)}`;
@@ -117,11 +201,14 @@ export function adaptBridge(ctx: WorkflowContext): BridgeStep[] {
     label: val === 0 && kind !== "full" ? "flat" : kind === "full" ? money(val) : signed(val),
   });
 
-  return [
-    step("Opening", "full", opening),
-    ...movers.map((m) => step(m.label, (m.raw ?? 0) >= 0 ? "pos" : "neg", m.raw ?? 0)),
-    step("Closing", "full", closing),
-  ];
+  return {
+    reason: null,
+    steps: [
+      step("Opening", "full", opening),
+      ...movers.map((m) => step(m.label, (m.raw ?? 0) >= 0 ? "pos" : "neg", m.raw ?? 0)),
+      step("Closing", "full", closing),
+    ],
+  };
 }
 
 

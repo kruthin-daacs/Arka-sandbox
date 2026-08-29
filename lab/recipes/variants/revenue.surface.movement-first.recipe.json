@@ -1,0 +1,52 @@
+{
+  "_note": "Variant recipe for validation: same modeled Revenue bridge slots and atoms as the baseline, but starts with movement before standing. Used to prove recipe render_order flows through plating/UI without changing the semantic boundary.",
+  "recipe_id": "bridge.surface.movement_first",
+  "shape": "bridge",
+  "kind": "operating_surface",
+  "applies_to_workflows": ["revenue_engine"],
+  "noun_from": "workflow.goal.display_name",
+  "slots": [
+    {
+      "id": "goal",
+      "question_voice": "Where does {noun} stand?",
+      "atoms": ["goal-readout", "guardrail-row"],
+      "conditional_atoms": [
+        { "atom": "spread", "trigger": "facts.goal.variance_flagged == true" }
+      ],
+      "queries": ["goal", "guardrails"],
+      "skill_fills": ["tone", "flag_candidate"]
+    },
+    {
+      "id": "operation",
+      "question_voice": "What moved {noun} — and where?",
+      "atoms": ["waterfall", "composition-split", "entity-labels"],
+      "queries": ["movements", "movements.by_segment", "concentration", "base_by_segment"],
+      "skill_fills": ["lead_mover", "concentration", "flag_candidate", "phrasing"]
+    },
+    {
+      "id": "coming",
+      "question_voice": "What's coming?",
+      "atoms": ["trend-line"],
+      "conditional_atoms": [
+        { "atom": "leading-signal", "trigger": "facts.leading != null" }
+      ],
+      "queries": ["trend", "leading"],
+      "skill_fills": ["surface", "mode", "flag_candidate", "phrasing"]
+    },
+    {
+      "id": "act",
+      "question_voice": "Who needs me?",
+      "atoms": ["act-list"],
+      "queries": ["act_candidates"],
+      "cap": 3,
+      "skill_fills": ["ranked"]
+    },
+    {
+      "id": "flag",
+      "atoms": ["flag-callout"],
+      "selected_by": "salience_rule",
+      "skill_fills": ["slot", "won_by", "one_liner"]
+    }
+  ],
+  "render_order": ["operation", "flag", "goal", "coming", "act"]
+}
