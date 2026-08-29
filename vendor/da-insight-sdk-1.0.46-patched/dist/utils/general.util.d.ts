@@ -1,0 +1,10 @@
+import { IEntry } from "../components/Insight";
+export declare function getSum(entry: IEntry, keys?: string[]): number;
+export declare const getChangeInPercent: (a: number, b: number) => string;
+export declare function getChange(entries: IEntry[], keys?: string[]): number;
+export declare const sleep: (ms: number) => Promise<void>;
+export declare function shuffle<T>(array: T[]): T[];
+export declare const classNames: (...classes: string[]) => string;
+export declare const valueFormatter: (number: number) => string;
+export declare const formatString: (input: any) => any;
+export declare function cn(...inputs: any[]): string;
