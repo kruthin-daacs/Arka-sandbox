@@ -20,27 +20,21 @@ npm run dev                    # http://localhost:3000
 
 ## The intelligence layer
 
-Arka reads the business through **`context_intelligence_mcp`** — the MCP server over
-`context_intelligence`'s semantic layer, atomic insight engine, context graphs and
-skills. The app talks to that repo's REST mirror, which serves the same 31-tool surface
-an agent gets over the MCP protocol, so the screens and any future agent read the
-business through one contract rather than two that drift.
+Arka reads the business through the deployed **Context Intelligence backend** at
+`https://ci.dataactions.ai` — the semantic layer, atomic insight engine, context
+graphs and skills. The backend serves the same contract the agent runtime uses, so
+the screens and agents read the business through one boundary rather than two that
+drift.
 
 ```
-Arka  ──►  context_intelligence_mcp  ──►  context_intelligence  ──►  ClickHouse
- :3000        REST mirror :8083              FastAPI :8090            b2b_new
-              (MCP proto :8011)
+Arka  ──►  Context Intelligence backend  ──►  ClickHouse
+ :3000        https://ci.dataactions.ai       b2b_new
 ```
 
-Start the two services, then Arka:
-
-```bash
-cd ../Context-Intelligence     && ./run.sh                      # :8090, Docker
-cd ../context_intelligence_mcp && uvicorn main:app --port 8083  # the mirror
-```
+Start Arka and point it at the deployed backend:
 
 ```
-CONTEXT_MCP_URL=http://127.0.0.1:8083
+CONTEXT_MCP_URL=https://ci.dataactions.ai
 CONTEXT_WORKSPACE_ID=ws_...        # the workspace registered on the backend
 ```
 
@@ -119,10 +113,9 @@ node --env-file=.env.local tools/setup-context-graphs.mjs --dry   # inspect
 node --env-file=.env.local tools/setup-context-graphs.mjs         # create + finalize
 ```
 
-This one talks to `context_intelligence` on :8090 directly, because the mirror is
-read-only for context graphs — authoring a decision scope is a setup act, not something
-a screen does. The service rejects any graph naming a metric or dimension the semantic
-layer does not have, so it cannot half-succeed.
+This one talks to the deployed Intelligence backend directly. The service rejects any
+graph naming a metric or dimension the semantic layer does not have, so it cannot
+half-succeed.
 
 Without credentials the auth screens render a setup notice explaining what to add,
 rather than failing with a stack trace.
@@ -240,7 +233,7 @@ components/auth/        login, register, Google button, setup notice
 components/             AppShell (chrome + overlays) and one file per screen
 components/MovementBridge.tsx  the reconciling bar chart, shared surface/review
 components/FunnelTracks.tsx    the funnel by motion, level lens or delta lens
-lib/context/client.ts   the boundary to the MCP mirror; never throws
+lib/context/client.ts   the deployed Intelligence backend boundary; never throws
 lib/context/types.ts    observed response shapes (both funnel shapes)
 lib/context/graph.ts    reading a context graph without hardcoding a workspace
 lib/context/workflows.ts  binding Arka's two workflows to decision scopes by space name

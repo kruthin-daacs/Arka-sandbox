@@ -24,7 +24,6 @@ if (judgments.length === 0) {
   process.exit(2);
 }
 
-const recipe = read(RECIPE);
 const dim = (s) => `\x1b[2m${s}\x1b[0m`;
 const rows = [];
 let failed = 0;
@@ -32,7 +31,9 @@ let failed = 0;
 for (const path of judgments) {
   const judgment = read(path);
   const factsPath = judgment._facts ?? path.replace(/\.judgment\.json$/, ".facts.json");
+  const recipePath = judgment._recipe ?? RECIPE;
   const facts = read(existsSync(factsPath) ? factsPath : DEFAULT_FACTS);
+  const recipe = read(recipePath);
   const v = validateJudgment({ recipe, facts, judgment });
   if (!v.ok) failed++;
 
@@ -44,6 +45,7 @@ for (const path of judgments) {
     warnings: v.warnings.length,
     tone: judgment.goal?.tone ?? "—",
     won_by: flag.won_by || "—",
+    recipe: recipe.recipe_id ?? recipePath,
 
     codes: [...new Set(v.errors.map((e) => e.code))].join(","),
   });
@@ -51,13 +53,13 @@ for (const path of judgments) {
 
 const w = (s, n) => String(s).padEnd(n);
 console.log(
-  `\n${w("fixture", 42)}${w("verdict", 9)}${w("err", 5)}${w("warn", 6)}${w("tone", 10)}${w("won_by", 10)}codes`,
+  `\n${w("fixture", 52)}${w("verdict", 9)}${w("err", 5)}${w("warn", 6)}${w("tone", 10)}${w("won_by", 10)}${w("recipe", 34)}codes`,
 );
-console.log(dim("─".repeat(112)));
+console.log(dim("─".repeat(150)));
 for (const r of rows) {
   const mark = r.verdict === "PASS" ? "\x1b[32mPASS\x1b[0m   " : "\x1b[31mREJECT\x1b[0m ";
   console.log(
-    `${w(r.name, 42)}${mark}${w(r.errors, 5)}${w(r.warnings, 6)}${w(r.tone, 10)}${w(r.won_by, 10)}${dim(r.codes)}`,
+    `${w(r.name, 52)}${mark}${w(r.errors, 5)}${w(r.warnings, 6)}${w(r.tone, 10)}${w(r.won_by, 10)}${w(r.recipe, 34)}${dim(r.codes)}`,
   );
 }
 console.log(dim(`\n${rows.length} judgment(s), ${failed} rejected.\n`));

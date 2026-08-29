@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 
-const API = (process.env.CONTEXT_API_URL ?? "http://localhost:8090").replace(/\/+$/, "");
+const API = (process.env.CONTEXT_API_URL ?? process.env.CONTEXT_MCP_URL ?? "https://ci.dataactions.ai").replace(/\/+$/, "");
 const dry = process.argv.includes("--dry");
+
+const slugOf = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
 
 
 const CLICKHOUSE = {
@@ -62,12 +64,31 @@ const ACTIVATION = {
   primary_dimension: "motion",
 };
 
+// The revenue plan line.
+//
+// Derived from the data, not handed down: the trailing 12 months of ARR carry no
+// trend at all — OLS slope t = 0.36, R² = 0.013, and dropping the January
+// outlier (1.25M, ~2.6x the median) does not change that (t = 0.40). So there is
+// no growth curve to plan against, and any target implying one would be invented.
+//
+// What the series does support is a level. Central tendency, outlier-resistant:
+//   12-month median            474,569
+//   12-month mean ex-January   497,463
+// ARR_PLAN rounds the trimmed mean to a round number, sitting just above the
+// median. Five of the last twelve months clear it, so it is a real line rather
+// than a formality. Revisit it the moment a trend actually emerges, or the
+// moment Finance hands over a real plan — this stands in for one, it is not one.
+const ARR_PLAN = 500_000;
+// Same plan line expressed monthly, because this graph's goal_metric is mrr
+// while the deployed one is arr. Derived, never a second number to keep in sync.
+const MRR_PLAN = Math.round((ARR_PLAN / 12) * 100) / 100;
+
 const REVENUE = {
   space_name: "revenue_engine",
   persona: "the CEO & the board",
   cadences: ["monthly"],
   ...WINDOW,
-  goal_metric: { name: "mrr", unit: "usd" },
+  goal_metric: { name: "mrr", unit: "usd", target: MRR_PLAN },
 
   driver_metrics: [
     { name: "new_mrr", unit: "usd", desired_direction: "up" },
@@ -138,7 +159,10 @@ if (workspace) {
 const graphs = await api("GET", `/context-graphs?workspace_id=${workspace.workspace_id}&include_testing=true`);
 
 for (const dcg of [ACTIVATION, REVENUE]) {
-  const already = graphs.find((g) => g.dcg_config?.space_name === dcg.space_name);
+  // Live graphs carry their declaration in context_data and have no dcg_config,
+  // so matching only on dcg_config would miss every existing graph and duplicate it.
+  const nameOf = (g) => g.dcg_config?.space_name ?? g.context_data?.space_name ?? "";
+  const already = graphs.find((g) => slugOf(nameOf(g)) === slugOf(dcg.space_name));
   if (already) {
     console.log(`  ${dcg.space_name}: already exists (${already.context_graph_id}, ${already.status}) — skipped`);
     continue;
