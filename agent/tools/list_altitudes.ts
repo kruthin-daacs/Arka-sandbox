@@ -2,6 +2,7 @@ import { defineTool } from "eve/tools";
 import { z } from "zod";
 
 import { isFailure, listAltitudes, listAltitudeWorkflows } from "@/lib/context/client.ts";
+import { contextFailure, ok } from "@/lib/agents/tool_result.ts";
 
 export default defineTool({
   description:
@@ -16,12 +17,12 @@ export default defineTool({
   async execute({ altitude_id, include_testing }) {
     if (altitude_id) {
       const result = await listAltitudeWorkflows(altitude_id, include_testing ?? false);
-      if (isFailure(result)) return { error: result.error, hint: result.hint };
-      return { altitude_id, workflows: result };
+      if (isFailure(result)) return contextFailure(result, "list_altitudes");
+      return ok({ altitude_id, workflows: result }, "list_altitudes");
     }
 
     const result = await listAltitudes();
-    if (isFailure(result)) return { error: result.error, hint: result.hint };
-    return { altitudes: result };
+    if (isFailure(result)) return contextFailure(result, "list_altitudes");
+    return ok({ altitudes: result }, "list_altitudes");
   },
 });

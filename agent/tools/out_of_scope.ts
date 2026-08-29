@@ -1,5 +1,6 @@
 import { defineTool } from "eve/tools";
 import { z } from "zod";
+import { ok } from "@/lib/agents/tool_result.ts";
 
 
 export default defineTool({
@@ -17,12 +18,12 @@ export default defineTool({
 
     console.info("[assistant] out of scope:", JSON.stringify({ question, reason }));
 
-    return {
+    return ok({
       declined: true,
       reason,
       reply:
         "That is outside what this workspace models, so I have no data to answer it from. " +
         "I can only answer questions about the metrics, funnels, skills and periods in this workspace's context graphs.",
-    };
+    }, "out_of_scope");
   },
 });

@@ -2,6 +2,7 @@ import { defineTool } from "eve/tools";
 import { z } from "zod";
 
 import { isFailure, listDecisions } from "@/lib/context/client.ts";
+import { contextFailure, ok } from "@/lib/agents/tool_result.ts";
 
 export default defineTool({
   description:
@@ -9,7 +10,7 @@ export default defineTool({
   inputSchema: z.object({}),
   async execute() {
     const result = await listDecisions();
-    if (isFailure(result)) return { error: result.error, hint: result.hint };
-    return result;
+    if (isFailure(result)) return contextFailure(result, "list_decisions");
+    return ok(result, "list_decisions");
   },
 });

@@ -2,6 +2,7 @@ import { defineTool } from "eve/tools";
 import { z } from "zod";
 
 import { isFailure, runInsight } from "@/lib/context/client.ts";
+import { contextFailure, ok } from "@/lib/agents/tool_result.ts";
 
 export default defineTool({
   description:
@@ -41,7 +42,7 @@ export default defineTool({
   }),
   async execute(input) {
     const result = await runInsight(input);
-    if (isFailure(result)) return { error: result.error, hint: result.hint };
-    return result;
+    if (isFailure(result)) return contextFailure(result, "run_insight");
+    return ok(result, "run_insight");
   },
 });

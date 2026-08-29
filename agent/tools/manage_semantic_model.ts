@@ -10,6 +10,7 @@ import {
   deleteMetric,
   isFailure,
 } from "@/lib/context/client.ts";
+import { contextFailure, fail, ok } from "@/lib/agents/tool_result.ts";
 
 const jsonObject = z.record(z.string(), z.unknown());
 
@@ -24,26 +25,26 @@ export default defineTool({
   }),
   async execute({ resource, action, name, payload }) {
     if (action === "delete") {
-      if (!name) return { error: "name is required for delete" };
+      if (!name) return fail("MISSING_CONTEXT", "name is required for delete", { source: "manage_semantic_model" });
       const result =
         resource === "entity"
           ? await deleteEntity(name)
           : resource === "activity"
             ? await deleteActivity(name)
             : await deleteMetric(name);
-      if (isFailure(result)) return { error: result.error, hint: result.hint };
-      return result;
+      if (isFailure(result)) return contextFailure(result, "manage_semantic_model");
+      return ok(result, "manage_semantic_model");
     }
 
-    if (!payload) return { error: "payload is required for create" };
+    if (!payload) return fail("MISSING_CONTEXT", "payload is required for create", { source: "manage_semantic_model" });
 
     const result =
       resource === "entity"
         ? await createEntity(payload as unknown as Parameters<typeof createEntity>[0])
         : resource === "activity"
-          ? await createActivity(payload as unknown as Parameters<typeof createActivity>[0])
-          : await createMetric(payload as Parameters<typeof createMetric>[0]);
-    if (isFailure(result)) return { error: result.error, hint: result.hint };
-    return result;
+        ? await createActivity(payload as unknown as Parameters<typeof createActivity>[0])
+        : await createMetric(payload as Parameters<typeof createMetric>[0]);
+    if (isFailure(result)) return contextFailure(result, "manage_semantic_model");
+    return ok(result, "manage_semantic_model");
   },
 });

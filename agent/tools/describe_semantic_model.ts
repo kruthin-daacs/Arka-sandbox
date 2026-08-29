@@ -11,6 +11,7 @@ import {
   listEntities,
   listWorkspaces,
 } from "@/lib/context/client.ts";
+import { contextFailure, fail, ok } from "@/lib/agents/tool_result.ts";
 
 export default defineTool({
   description:
@@ -30,18 +31,19 @@ export default defineTool({
             : section === "entity"
               ? name
                 ? await getEntity(name)
-                : { error: "name is required for entity" }
+                : fail("MISSING_CONTEXT", "name is required for entity", { source: "describe_semantic_model" })
               : section === "activities"
                 ? await listActivities()
                 : section === "activity"
                   ? name
                     ? await getActivity(name)
-                    : { error: "name is required for activity" }
+                    : fail("MISSING_CONTEXT", "name is required for activity", { source: "describe_semantic_model" })
                   : name
                     ? await getMetricDefinition(name)
-                    : { error: "name is required for metric" };
+                    : fail("MISSING_CONTEXT", "name is required for metric", { source: "describe_semantic_model" });
 
-    if (isFailure(result)) return { error: result.error, hint: result.hint };
-    return result;
+    if ("success" in result) return result;
+    if (isFailure(result)) return contextFailure(result, "describe_semantic_model");
+    return ok(result, "describe_semantic_model");
   },
 });
