@@ -160,11 +160,13 @@ try {
     months.map((m) => `${agg}If(${field}, ${pred.replaceAll("eom", `toDate('${m.eom}')`)}) AS ${tag}_${m.m.replace("-", "_")}`).join(", ");
 
   const [primary] = await rows(
-    `SELECT ${caseFor(PRIMARY, "mrr", "sum", "mrr")}, ${caseFor(PRIMARY, "seat_count", "sum", "seats")}, ${caseFor(PRIMARY, "1", "count", "n")} FROM ${DB}.fact_contract`,
+    `SELECT ${caseFor(PRIMARY, "mrr", "sum", "mrr")}, ${caseFor(PRIMARY, "seat_count", "sum", "seats")}, ` +
+      `${caseFor(PRIMARY, "1", "count", "n")}, ${caseFor(PRIMARY, "seat_utilisation_pct", "avg", "util")} FROM ${DB}.fact_contract`,
     [
       ...months.map((m) => `mrr_${m.m}`),
       ...months.map((m) => `seats_${m.m}`),
       ...months.map((m) => `n_${m.m}`),
+      ...months.map((m) => `util_${m.m}`),
     ].map((c) => c.replace(/(\d{4})-(\d{2})$/, "$1_$2")),
   );
   for (const m of months) {
@@ -172,6 +174,7 @@ try {
       mrr: Number(primary[`mrr_${m.m.replace("-", "_")}`]),
       seats: Number(primary[`seats_${m.m.replace("-", "_")}`]),
       contracts: Number(primary[`n_${m.m.replace("-", "_")}`]),
+      util: Number(primary[`util_${m.m.replace("-", "_")}`]),
     });
   }
   const last = truth.get(months.at(-1).m);
@@ -197,10 +200,16 @@ section("do the metrics tell the truth?");
 
 const TOLERANCE = 0.005; // half a percent absorbs rounding, not a basis error
 
+// All five point-in-time metrics on `contract`. avg_seat_utilisation_pct and
+// start_mrr were missed on the first pass because nothing on the surface shows
+// them prominently — but start_mrr is the bridge's opening balance, so a wrong
+// one is a wrong bridge. start_mrr is checked separately below: it carries
+// time_offset_grains, so its expected value is the PRIOR month's level.
 for (const [metric, pick, label] of [
   ["mrr", (t) => t.mrr, "MRR"],
   ["arr", (t) => t.mrr * 12, "ARR"],
   ["active_paid_seats", (t) => t.seats, "seats"],
+  ["avg_seat_utilisation_pct", (t) => t.util, "average seat utilisation"],
 ]) {
   let series;
   try {
@@ -229,6 +238,31 @@ for (const [metric, pick, label] of [
         `${wrong.slice(0, 3).join("; ")}${wrong.length > 3 ? `; +${wrong.length - 3} more` : ""}`,
     );
   }
+}
+
+// start_mrr is defined as mrr with time_offset_grains: -1, so by construction
+// start_mrr[M] must equal the point-in-time level at M-1. It is the bridge's
+// opening balance; if it drifts, the bridge silently rests on a wrong opening.
+try {
+  const series = await backendSeries("start_mrr", from, to);
+  const wrong = [];
+  for (let i = 1; i < months.length; i += 1) {
+    const want = truth.get(months[i - 1].m).mrr;
+    const got = series.get(months[i].m);
+    if (got === undefined) { wrong.push(`${months[i].m}: missing`); continue; }
+    const drift = Math.abs(got - want) / Math.abs(want || 1);
+    if (drift > TOLERANCE) wrong.push(`${months[i].m}: ${money(got)} vs ${money(want)}`);
+  }
+  if (wrong.length === 0) ok("start_mrr is the prior period's level", `${months.length - 1} month(s)`);
+  else {
+    bad(
+      "start_mrr is the prior period's level",
+      `${wrong.length}/${months.length - 1} month(s) wrong — the bridge's opening balance is not the prior level. ` +
+        `${wrong.slice(0, 3).join("; ")}`,
+    );
+  }
+} catch (error) {
+  bad("start_mrr is the prior period's level", error.message);
 }
 
 // arpu is derived, so it cannot be right if its inputs are wrong — but it can
