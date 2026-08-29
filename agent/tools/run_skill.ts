@@ -3,12 +3,13 @@ import { z } from "zod";
 
 import { isFailure, runSkill } from "@/lib/context/client.ts";
 import type { SkillRun } from "@/lib/context/types.ts";
+import { contextFailure, ok } from "@/lib/agents/tool_result.ts";
 
 export default defineTool({
   description:
     "Run a whole declared skill against one finalized context graph — six ordered steps over the warehouse. This is how you produce a REVIEW of a period rather than a single figure. Use list_skills for skill names and list_decisions for context graph ids. Only a finalized graph is eligible.",
   inputSchema: z.object({
-    skill: z.string().describe("Skill name, e.g. 'review' or 'operate'."),
+    skill: z.string().describe("Skill name from list_skills, e.g. 'bridge_review' or 'funnel_operate'. The service names skills after the model shape, not the workflow — do not guess, read the catalogue."),
     context_graph_id: z.string().describe("A finalized context graph id, e.g. 'dcg_76344ab31e0a'."),
     fromtime: z.string().optional().describe("ISO date. Defaults to the graph's own window."),
     totime: z.string().optional().describe("ISO date. Defaults to the graph's own window."),
@@ -18,11 +19,11 @@ export default defineTool({
       ...(fromtime ? { fromtime } : {}),
       ...(totime ? { totime } : {}),
     });
-    if (isFailure(result)) return { error: result.error, hint: result.hint };
+    if (isFailure(result)) return contextFailure(result, "run_skill");
 
     const run = result as SkillRun;
 
-    return {
+    return ok({
       skill: run.skill_name,
       space: run.space_name,
       period: run.period,
@@ -40,6 +41,6 @@ export default defineTool({
           data: s.data ?? null,
         };
       }),
-    };
+    }, "run_skill");
   },
 });

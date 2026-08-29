@@ -4,6 +4,7 @@ import { z } from "zod";
 import { resolveAtomId } from "@/lib/context/atoms.ts";
 import { isFailure, materializeAtom } from "@/lib/context/client.ts";
 import { isInProgress } from "@/lib/context/types.ts";
+import { contextFailure, fail, ok } from "@/lib/agents/tool_result.ts";
 
 export default defineTool({
   description:
@@ -24,16 +25,20 @@ export default defineTool({
   async execute({ insight_type, atom_id, ...q }) {
     const id = atom_id ?? (insight_type ? await resolveAtomId(insight_type) : null);
     if (!id) {
-      return {
-        error: insight_type
+      return fail(
+        "UNSUPPORTED_INTENT",
+        insight_type
           ? `no atom in the catalogue answers "${insight_type}"`
           : "give either insight_type or atom_id",
-      };
+        { source: "materialize_atom" },
+      );
     }
 
     const result = await materializeAtom(id, q);
-    if (isFailure(result)) return { error: result.error, hint: result.hint };
-    if (isInProgress(result)) return { atom_id: id, pending: true, error: result.message };
-    return result;
+    if (isFailure(result)) return contextFailure(result, "materialize_atom");
+    if (isInProgress(result)) return ok({ atom_id: id, pending: true, message: result.message }, "materialize_atom");
+    // `persisted` distinguishes this from query_atom for anything reading the
+    // result downstream — the instance now exists on the service.
+    return ok({ ...result, persisted: true }, "materialize_atom");
   },
 });

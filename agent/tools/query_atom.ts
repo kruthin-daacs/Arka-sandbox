@@ -8,6 +8,7 @@ import {
 } from "@/lib/context/atoms.ts";
 import { isFailure, queryAtom } from "@/lib/context/client.ts";
 import { isInProgress } from "@/lib/context/types.ts";
+import { contextFailure, fail, ok } from "@/lib/agents/tool_result.ts";
 
 export default defineTool({
   description:
@@ -36,12 +37,16 @@ export default defineTool({
   async execute({ insight_type, atom_id, ...q }) {
     const id = atom_id ?? (insight_type ? await resolveAtomId(insight_type) : null);
     if (!id) {
-      return {
-        error: insight_type
+      return fail(
+        "UNSUPPORTED_INTENT",
+        insight_type
           ? `no atom in the catalogue answers "${insight_type}"`
           : "give either insight_type or atom_id",
-        hint: "Call list_atoms to see the catalogue and which types each atom answers.",
-      };
+        {
+          hint: "Call list_atoms to see the catalogue and which types each atom answers.",
+          source: "query_atom",
+        },
+      );
     }
 
 
@@ -49,18 +54,24 @@ export default defineTool({
     let sliceNote: string | undefined;
     if (needsDimension) {
       const resolved = await resolveBreakdownDimension(needsDimension, q.metric_name);
-      if ("error" in resolved) return { atom_id: id, ...resolved };
+      if ("error" in resolved) {
+        return fail("MISSING_CONTEXT", resolved.error, {
+          hint: resolved.hint,
+          details: { atom_id: id, ...resolved },
+          source: "query_atom",
+        });
+      }
       q.dimension = resolved.dimension;
 
       sliceNote = `No dimension was given, so this is broken down by ${resolved.dimension} — ${resolved.from}. Say which slice the figures are by.`;
     }
 
     const result = await queryAtom(id, q);
-    if (isFailure(result)) return { error: result.error, hint: result.hint };
+    if (isFailure(result)) return contextFailure(result, "query_atom");
 
     if (isInProgress(result)) {
-      return { atom_id: id, pending: true, error: result.message };
+      return ok({ atom_id: id, pending: true, message: result.message }, "query_atom");
     }
-    return sliceNote ? { ...result, dimension_note: sliceNote } : result;
+    return ok(sliceNote ? { ...result, dimension_note: sliceNote } : result, "query_atom");
   },
 });

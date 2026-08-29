@@ -2,6 +2,7 @@ import { defineTool } from "eve/tools";
 import { z } from "zod";
 
 import { getDecision, isFailure } from "@/lib/context/client.ts";
+import { contextFailure, ok } from "@/lib/agents/tool_result.ts";
 
 export default defineTool({
   description:
@@ -11,7 +12,7 @@ export default defineTool({
   }),
   async execute({ contextGraphId }) {
     const result = await getDecision(contextGraphId);
-    if (isFailure(result)) return { error: result.error, hint: result.hint };
-    return result;
+    if (isFailure(result)) return contextFailure(result, "get_decision");
+    return ok(result, "get_decision");
   },
 });
