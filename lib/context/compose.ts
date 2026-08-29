@@ -36,7 +36,8 @@ import {
   allMetricNames,
   type NamedFunnel,
 } from "./graph.ts";
-import { assembleRevenueFacts, type RevenueFacts } from "../facts/revenue.ts";
+import type { RevenueFacts } from "../facts/revenue.ts";
+import { cachedAssembleRevenueFacts } from "../facts/revenue-cache.ts";
 import {
   isImplemented,
   type AtomicInsight,
@@ -210,7 +211,7 @@ async function factsForOverlay(
 ): Promise<RevenueFacts | null> {
   if (workflow !== "revenue") return null;
   try {
-    return await assembleRevenueFacts(graph);
+    return await cachedAssembleRevenueFacts(graph);
   } catch {
     return null;
   }
