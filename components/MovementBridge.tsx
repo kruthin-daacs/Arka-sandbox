@@ -13,7 +13,8 @@ import type { BridgeStep } from "@/lib/types";
 // TOTAL after each mover makes those consecutive diffs come out as the movers
 // themselves, which is the same chart by a different route. The SDK appends its
 // own closing bar, so the Closing step is dropped here rather than sent twice.
-function toRunningTotals(steps: BridgeStep[], label: string) {
+function toRunningTotals(steps: BridgeStep[] | undefined, label: string) {
+  if (!Array.isArray(steps)) return [];
   const opening = steps.find((step) => step.kind === "full");
   if (!opening) return [];
 
@@ -33,13 +34,13 @@ function toRunningTotals(steps: BridgeStep[], label: string) {
 }
 
 export function MovementBridge({
-  steps,
+  steps = [],
   gap,
   metricKey,
   metricLabel,
   metricUnit,
 }: {
-  steps: BridgeStep[];
+  steps?: BridgeStep[];
   /** Why there are no steps, from adaptBridge. Null when the bridge drew. */
   gap?: string | null;
   metricKey: string;

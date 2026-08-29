@@ -37,11 +37,13 @@ const LABELS: Record<string, string> = {
 };
 
 function movement(facts: RevenueFacts, name: string) {
-  return facts.movements.find((m) => m.name === name);
+  const movements = Array.isArray(facts.movements) ? facts.movements : [];
+  return movements.find((m) => m.name === name);
 }
 
 function guardrail(facts: RevenueFacts, name: string) {
-  return facts.guardrails.find((g) => g.name === name);
+  const guardrails = Array.isArray(facts.guardrails) ? facts.guardrails : [];
+  return guardrails.find((g) => g.name === name);
 }
 
 function bridgeLine(facts: RevenueFacts, name: string): string {
@@ -70,7 +72,9 @@ function buildAnswer(facts: RevenueFacts): string {
       ? churn.value > churnPrior
       : false;
 
-  const concentration = facts.concentration.find((c) => c.movement === "churned_mrr");
+  const concentration = Array.isArray(facts.concentration)
+    ? facts.concentration.find((c) => c.movement === "churned_mrr")
+    : null;
   const nrr = guardrail(facts, "nrr");
   const grr = guardrail(facts, "grr");
   const leading = facts.leading;
