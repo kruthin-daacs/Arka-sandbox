@@ -18,7 +18,7 @@ import type { ContextPayload } from "@/lib/context/compose";
 async function loadPayload(): Promise<ContextPayload> {
   if (!contextConfigured()) {
     return offlinePayload(
-      "CONTEXT_MCP_URL / CONTEXT_WORKSPACE_ID are not set — nothing can be read",
+      "CONTEXT_WORKSPACE_ID is not set — the deployed Intelligence backend has no workspace to read",
     );
   }
   try {

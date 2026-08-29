@@ -413,8 +413,8 @@ export function AppProvider({
 
 
   useEffect(() => {
-    startBuild(view, workflow);
-  }, [view, workflow, startBuild]);
+    startBuild(view, workflow, false, state.beatOrder[`${view}:${workflow}`]);
+  }, [view, workflow, state.beatOrder, startBuild]);
 
 
   useEffect(() => {
@@ -424,6 +424,7 @@ export function AppProvider({
     const key = `${kind}:${workflow}`;
     const skill = skillForKind(kind, workflow);
     const graphId = graphIdFor(workflow);
+    const order = state.beatOrder[key];
 
 
     if (!skill || !graphId) {
@@ -449,6 +450,7 @@ export function AppProvider({
       contextGraphId: graphId,
       ...(win?.fromtime ? { fromtime: win.fromtime } : {}),
       ...(win?.totime ? { totime: win.totime } : {}),
+      ...(order?.length ? { order } : {}),
     }).then((result) => {
       if (!live) return;
       setState({
@@ -465,7 +467,7 @@ export function AppProvider({
     return () => {
       live = false;
     };
-  }, [view, workflow, setState]);
+  }, [view, workflow, state.beatOrder, setState]);
 
   const openPlan = useCallback(
     (kind: PlanKind, type: string, label: string) => {
@@ -773,7 +775,7 @@ export function AppProvider({
         }));
         const builtView: View = p.kind === "review" ? "review" : "focus";
         go(builtView, p.wf);
-        startBuild(builtView, p.wf, true);
+        startBuild(builtView, p.wf, true, order);
         if (toastT.current) clearTimeout(toastT.current);
         toastT.current = setTimeout(() => setState({ toast: null }), 3200);
       },

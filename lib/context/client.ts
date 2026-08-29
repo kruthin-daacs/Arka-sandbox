@@ -7,6 +7,7 @@ import type {
   AtomicInsight,
   AtomicInsightResult,
   ContextGraph,
+  DcgConfig,
   DecisionSummary,
   Entity,
   EntityField,
@@ -17,8 +18,11 @@ import type {
   SkillSummary,
   Workspace,
 } from "./types.ts";
+import { currentTraceContext, generatedSqlFrom, recordQueryTrace } from "../agents/observability.ts";
 
-const BASE = (process.env.CONTEXT_MCP_URL ?? "").replace(/\/+$/, "");
+export const DEFAULT_CONTEXT_URL = "https://ci.dataactions.ai";
+
+const BASE = (process.env.CONTEXT_MCP_URL ?? DEFAULT_CONTEXT_URL).replace(/\/+$/, "");
 
 
 const WORKSPACE = process.env.CONTEXT_WORKSPACE_ID ?? "";
@@ -48,9 +52,10 @@ export function workspaceId(): string {
 }
 
 const NOT_CONFIGURED: ApiFailure = {
-  error: "the Context Intelligence MCP is not configured",
+  error: "the Context Intelligence backend is not configured",
   hint:
-    "Set CONTEXT_MCP_URL and CONTEXT_WORKSPACE_ID in .env.local. Without them " +
+    "Set CONTEXT_WORKSPACE_ID in .env.local. CONTEXT_MCP_URL defaults to the deployed " +
+    "backend at https://ci.dataactions.ai. Without a workspace, " +
     "Arka has no source at all and every screen renders empty.",
 };
 
@@ -63,7 +68,7 @@ function describeError(status: number, body: unknown, path: string): ApiFailure 
       .map((d: { loc?: unknown[]; msg?: string }) => `${(d.loc ?? []).join(".")}: ${d.msg ?? ""}`)
       .join("; ");
     return {
-      error: `the MCP mirror rejected the request to ${path} (${status}): ${fields}`,
+      error: `the Intelligence backend rejected the request to ${path} (${status}): ${fields}`,
       hint: "This is a malformed request from lib/context/client.ts, not a service outage.",
     };
   }
@@ -95,12 +100,12 @@ function describeError(status: number, body: unknown, path: string): ApiFailure 
       error: `${path} failed (${status}): ${detail.replace(/\s*For more information check:.*$/s, "").trim()}`,
       compute: /INSIGHT_COMPUTE_FAILED|ClickHouse|timed out|Max retries/i.test(detail),
       hint: /'400 Bad Request'/.test(detail)
-        ? "The service rejected the request itself. The mirror hides its reason; POST the same body straight to CONTEXT_API_URL to read it — a missing `dimension` on a breakdown atom and a non-YYYY-MM-DD date are the two common ones."
+        ? "The service rejected the request itself. POST the same body straight to CONTEXT_API_URL to read it — a missing `dimension` on a breakdown atom and a non-YYYY-MM-DD date are the two common ones."
         : undefined,
     };
   }
 
-  return { error: `the MCP mirror returned HTTP ${status} for ${path}` };
+  return { error: `the Intelligence backend returned HTTP ${status} for ${path}` };
 }
 
 const RETRIES = Number(process.env.CONTEXT_MCP_RETRIES ?? 1);
@@ -116,10 +121,27 @@ async function call<T>(
   if (typeof window !== "undefined") {
     throw new Error("lib/context/client.ts is server-only and must not run in the browser");
   }
-  if (!contextConfigured()) return NOT_CONFIGURED;
+  if (!contextConfigured()) {
+    await recordQueryTrace({
+      method,
+      path,
+      generated_sql: null,
+      latency_ms: 0,
+      success: false,
+      error_code: "MISSING_CONTEXT",
+    });
+    return NOT_CONFIGURED;
+  }
 
   const { body, timeout = TIMEOUT_MS, attempt = 0 } = options;
   const url = `${BASE}${path}`;
+  const startedAt = Date.now();
+  const trace = currentTraceContext();
+  const headers: Record<string, string> = body
+    ? { accept: "application/json", "content-type": "application/json" }
+    : { accept: "application/json" };
+  if (trace?.trace_id) headers["x-trace-id"] = trace.trace_id;
+  if (trace?.request_id) headers["x-request-id"] = trace.request_id;
 
   let response: Response;
   try {
@@ -127,9 +149,7 @@ async function call<T>(
       method,
       cache: "no-store",
       signal: AbortSignal.timeout(timeout),
-      headers: body
-        ? { accept: "application/json", "content-type": "application/json" }
-        : { accept: "application/json" },
+      headers,
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch (error) {
@@ -141,9 +161,17 @@ async function call<T>(
       (error as Error).name === "TimeoutError"
         ? `no response within ${timeout}ms`
         : (error as Error).message;
+    await recordQueryTrace({
+      method,
+      path,
+      generated_sql: null,
+      latency_ms: Date.now() - startedAt,
+      success: false,
+      error_code: (error as Error).name === "TimeoutError" ? "QUERY_TIMEOUT" : "QUERY_FAILED",
+    });
     return {
-      error: `could not reach the MCP mirror at ${url}: ${reason}`,
-      hint: `Start it with \`uvicorn main:app --port 8083\` in context_intelligence_mcp, and check context_intelligence itself is up on ${process.env.CONTEXT_API_URL ?? "http://localhost:8090"}.`,
+      error: `could not reach the Intelligence backend at ${url}: ${reason}`,
+      hint: `Check https://ci.dataactions.ai/docs#/ or override CONTEXT_MCP_URL for a local backend.`,
     };
   }
 
@@ -154,7 +182,27 @@ async function call<T>(
   } catch {
   }
 
-  if (!response.ok) return describeError(response.status, parsed, path);
+  const generated = generatedSqlFrom(parsed);
+  if (!response.ok) {
+    const failure = describeError(response.status, parsed, path);
+    await recordQueryTrace({
+      method,
+      path,
+      generated_sql: generated[0] ?? null,
+      latency_ms: Date.now() - startedAt,
+      success: false,
+      error_code: failure.compute ? "INSIGHT_COMPUTE_FAILED" : `HTTP_${response.status}`,
+    });
+    return failure;
+  }
+  await recordQueryTrace({
+    method,
+    path,
+    generated_sql: generated[0] ?? null,
+    latency_ms: Date.now() - startedAt,
+    success: true,
+    error_code: null,
+  });
   return parsed as T;
 }
 
@@ -170,11 +218,57 @@ const query = (params: Record<string, string | boolean | undefined>): string => 
 const seg = encodeURIComponent;
 
 
-export const listDecisions = (ws: string = WORKSPACE) =>
-  call<DecisionSummary[]>("GET", `/context/decisions${query({ workspace_id: ws })}`);
+// The deployed Context Intelligence backend (title "Context Intelligence 0.1.0")
+// addresses the workspace as a PATH SEGMENT on singular-noun resources, and takes
+// workspace_id in the BODY of every POST. The earlier REST mirror used plural
+// nouns with ?workspace_id= throughout. Only the paths and bodies below changed —
+// every exported signature is identical, so no caller was touched.
 
-export const getDecision = (contextGraphId: string) =>
-  call<ContextGraph>("GET", `/context/decisions/${seg(contextGraphId)}`);
+const bodyWith = (ws: string, body: Record<string, unknown>) => ({ workspace_id: ws, ...body });
+
+// The live graph carries its declaration inside context_data and has no
+// dcg_config at all. Fifteen call sites read graph.dcg_config, so normalise here
+// rather than at each of them. `persona` is named `owner` on the wire.
+function adoptGraph(raw: unknown): ContextGraph {
+  const g = raw as ContextGraph & { context_data?: Record<string, unknown> | null };
+  if (g?.dcg_config) return g;
+  const data = (g?.context_data ?? {}) as Record<string, unknown>;
+  return {
+    ...g,
+    dcg_config: { persona: (data.owner as string | null) ?? null, ...data } as DcgConfig,
+  };
+}
+
+const nameOf = (m: unknown): string | null =>
+  typeof m === "string" ? m : ((m as { name?: string } | null)?.name ?? null);
+
+// /context-graphs returns whole graphs; DecisionSummary is the flattened row the
+// mirror used to serve, so project it here.
+function summarise(raw: unknown): DecisionSummary {
+  const g = raw as ContextGraph & { context_data?: Record<string, unknown> | null };
+  const data = (g?.context_data ?? {}) as Record<string, unknown>;
+  return {
+    context_graph_id: g.context_graph_id,
+    altitude_id: g.altitude_id ?? null,
+    name: (data.space_name as string | null) ?? null,
+    goal_metric: nameOf(data.goal_metric),
+    cadences: (data.cadences as string[] | null) ?? null,
+    dimensions: Object.keys((data.dimensions as Record<string, string[]>) ?? {}),
+    driver_metrics: ((data.driver_metrics as unknown[]) ?? [])
+      .map(nameOf)
+      .filter((n): n is string => Boolean(n)),
+  };
+}
+
+export const listDecisions = async (ws: string = WORKSPACE) => {
+  const graphs = await call<unknown[]>("GET", `/context-graphs${query({ workspace_id: ws })}`);
+  return isFailure(graphs) ? graphs : (graphs as unknown[]).map(summarise);
+};
+
+export const getDecision = async (contextGraphId: string) => {
+  const graph = await call<ContextGraph>("GET", `/context-graphs/${seg(contextGraphId)}`);
+  return isFailure(graph) ? graph : adoptGraph(graph);
+};
 
 export const listAltitudes = (ws: string = WORKSPACE) =>
   call<Altitude[]>("GET", `/altitudes${query({ workspace_id: ws })}`);
@@ -185,17 +279,17 @@ export const listAltitudeWorkflows = (altitudeId: string, includeTesting = false
     `/altitudes/${seg(altitudeId)}/workflows${query({ include_testing: includeTesting })}`,
   );
 
-export const listWorkspaces = () => call<Workspace[]>("GET", "/workspaces");
+export const listWorkspaces = () => call<Workspace[]>("GET", "/workspace");
 
 export const getWorkspace = (ws: string = WORKSPACE) =>
-  call<Workspace>("GET", `/workspaces/${seg(ws)}`);
+  call<Workspace>("GET", `/workspace/${seg(ws)}`);
 
 
 export const listMetrics = (ws: string = WORKSPACE) =>
-  call<Metric[]>("GET", `/metrics${query({ workspace_id: ws })}`);
+  call<Metric[]>("GET", `/metric/${seg(ws)}`);
 
 export const getMetricDefinition = (name: string, ws: string = WORKSPACE) =>
-  call<Metric>("GET", `/metrics/${seg(name)}/definition${query({ workspace_id: ws })}`);
+  call<Metric>("GET", `/metric/${seg(ws)}/${seg(name)}`);
 
 export type CreateMetricInput = Omit<Metric, "filters" | "group_by"> & {
   scope: string;
@@ -207,35 +301,30 @@ export type CreateMetricInput = Omit<Metric, "filters" | "group_by"> & {
 };
 
 export const createMetric = (metric: CreateMetricInput, ws: string = WORKSPACE) =>
-  call<Metric>("POST", `/metrics${query({ workspace_id: ws })}`, { body: metric });
+  call<Metric>("POST", "/metric", { body: bodyWith(ws, metric as Record<string, unknown>) });
 
 export const deleteMetric = (name: string, ws: string = WORKSPACE) =>
-  call<{ deleted: true }>("DELETE", `/metrics/${seg(name)}${query({ workspace_id: ws })}`);
+  call<{ deleted: true }>("DELETE", `/metric/${seg(ws)}/${seg(name)}`);
 
 export const metricDimensions = (metric: string, ws: string = WORKSPACE) =>
-  call<Record<string, unknown>>(
-    "GET",
-    `/metrics/${seg(metric)}/dimensions${query({ workspace_id: ws })}`,
-  );
+  call<Record<string, unknown>>("POST", "/data-metric-dimensions", {
+    body: { workspace_id: ws, metric_list: [metric] },
+  });
 
 export const metricGrains = (metric: string, ws: string = WORKSPACE) =>
-  call<Record<string, unknown>>(
-    "GET",
-    `/metrics/${seg(metric)}/grains${query({ workspace_id: ws })}`,
-  );
+  call<Record<string, unknown>>("POST", "/data-metric-grain", {
+    body: { workspace_id: ws, metric_list: [metric] },
+  });
 
 
 export const dimensionValues = (dimension: string, ws: string = WORKSPACE) =>
-  call<string[]>(
-    "GET",
-    `/dimensions/${seg(dimension)}/values${query({ workspace_id: ws })}`,
-  );
+  call<string[]>("GET", `/data-dimensions-values${query({ workspace_id: ws, dimension })}`);
 
 export const listEntities = (ws: string = WORKSPACE) =>
-  call<Entity[]>("GET", `/entities${query({ workspace_id: ws })}`);
+  call<Entity[]>("GET", `/entity/${seg(ws)}`);
 
 export const getEntity = (name: string, ws: string = WORKSPACE) =>
-  call<Entity>("GET", `/entities/${seg(name)}${query({ workspace_id: ws })}`);
+  call<Entity>("GET", `/entity/${seg(ws)}/${seg(name)}`);
 
 export interface CreateEntityInput {
   name: string;
@@ -245,16 +334,16 @@ export interface CreateEntityInput {
 }
 
 export const createEntity = (entity: CreateEntityInput, ws: string = WORKSPACE) =>
-  call<Entity>("POST", `/entities${query({ workspace_id: ws })}`, { body: entity });
+  call<Entity>("POST", "/entity", { body: bodyWith(ws, entity as unknown as Record<string, unknown>) });
 
 export const deleteEntity = (name: string, ws: string = WORKSPACE) =>
-  call<{ deleted: true }>("DELETE", `/entities/${seg(name)}${query({ workspace_id: ws })}`);
+  call<{ deleted: true }>("DELETE", `/entity/${seg(ws)}/${seg(name)}`);
 
 export const listActivities = (ws: string = WORKSPACE) =>
-  call<Record<string, Activity[]>>("GET", `/activities${query({ workspace_id: ws })}`);
+  call<Record<string, Activity[]>>("GET", `/activity/${seg(ws)}`);
 
 export const getActivity = (name: string, ws: string = WORKSPACE) =>
-  call<Activity>("GET", `/activities/${seg(name)}${query({ workspace_id: ws })}`);
+  call<Activity>("GET", `/activity/${seg(ws)}/${seg(name)}`);
 
 export interface CreateActivityInput {
   space: string;
@@ -263,10 +352,12 @@ export interface CreateActivityInput {
 }
 
 export const createActivity = (activity: CreateActivityInput, ws: string = WORKSPACE) =>
-  call<Activity>("POST", `/activities${query({ workspace_id: ws })}`, { body: activity });
+  call<Activity>("POST", "/activity", {
+    body: bodyWith(ws, activity as unknown as Record<string, unknown>),
+  });
 
 export const deleteActivity = (name: string, ws: string = WORKSPACE) =>
-  call<{ deleted: true }>("DELETE", `/activities/${seg(name)}${query({ workspace_id: ws })}`);
+  call<{ deleted: true }>("DELETE", `/activity/${seg(ws)}/${seg(name)}`);
 
 export interface MetricQuery {
   insight_type: string;
@@ -275,6 +366,7 @@ export interface MetricQuery {
   metric?: string;
   metrics?: string[];
   timegrain?: string;
+  dimension?: string;
   dimensions?: string[];
   expected_rates?: (number | null)[];
   context_graph_id?: string;
@@ -282,11 +374,39 @@ export interface MetricQuery {
 }
 
 
-export const runInsight = (q: MetricQuery, ws: string = WORKSPACE) =>
-  call<Record<string, unknown>>("POST", `/metrics/query${query({ workspace_id: ws })}`, {
-    body: { timegrain: "month", ...q },
-    timeout: RUN_TIMEOUT_MS,
-  });
+// There is no /metrics/query on the deployed backend. /MetricPreview is the
+// nearest route but drops expected_rates, context_graph_id and funnel_name, so it
+// cannot serve funnel questions at all. The atomic-insight query route carries
+// exactly this field set, and insight_type is the same vocabulary the catalogue
+// publishes — so resolve the shape to an atom and ask that.
+export const runInsight = async (q: MetricQuery, ws: string = WORKSPACE) => {
+  const { resolveAtomId } = await import("./atoms.ts");
+  const atomId = await resolveAtomId(q.insight_type);
+  if (!atomId) {
+    return {
+      error: `no atomic insight answers the "${q.insight_type}" shape`,
+      hint: "Call listAtomicInsights() for the shapes this backend implements.",
+    } satisfies ApiFailure;
+  }
+  const { from_time, to_time, metric, dimension, dimensions, ...rest } = q;
+  delete (rest as { insight_type?: string }).insight_type;
+  // Breakdown atoms (contributor, ranking, the decompositions) validate on the
+  // SINGULAR `dimension` and reject a one-element `dimensions` with
+  // MISSING_DIMENSION, so carry a lone slice across to the field they read.
+  const slice = dimension ?? (dimensions?.length === 1 ? dimensions[0] : undefined);
+  return queryAtom(
+    atomId,
+    {
+      ...rest,
+      ...(dimensions?.length ? { dimensions } : {}),
+      ...(slice ? { dimension: slice } : {}),
+      fromtime: from_time,
+      totime: to_time,
+      metric_name: metric,
+    },
+    ws,
+  ) as Promise<Record<string, unknown> | ApiFailure>;
+};
 
 
 export const listAtomicInsights = () => call<AtomicInsight[]>("GET", "/atomic-insights");
@@ -310,15 +430,15 @@ export interface AtomQuery {
 export const queryAtom = (atomId: string, q: AtomQuery, ws: string = WORKSPACE) =>
   call<AtomicInsightResult | InProgressResult>(
     "POST",
-    `/atomic-insights/${seg(atomId)}/query${query({ workspace_id: ws })}`,
-    { body: { timegrain: "month", ...q }, timeout: RUN_TIMEOUT_MS },
+    `/atomic-insights/${seg(atomId)}/query`,
+    { body: bodyWith(ws, { timegrain: "month", ...q }), timeout: RUN_TIMEOUT_MS },
   );
 
 export const materializeAtom = (atomId: string, q: AtomQuery, ws: string = WORKSPACE) =>
   call<AtomicInsightResult | InProgressResult>(
     "POST",
-    `/atomic-insights/${seg(atomId)}/materialize${query({ workspace_id: ws })}`,
-    { body: { timegrain: "month", ...q }, timeout: RUN_TIMEOUT_MS },
+    `/atomic-insights/${seg(atomId)}/materialize`,
+    { body: bodyWith(ws, { timegrain: "month", ...q }), timeout: RUN_TIMEOUT_MS },
   );
 
 export const listAtomInstances = (atomId?: string, ws: string = WORKSPACE) =>

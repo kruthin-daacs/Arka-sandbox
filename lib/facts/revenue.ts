@@ -1,6 +1,6 @@
 
 
-import { isFailure, runInsight, type MetricQuery } from "../context/client.ts";
+import { isFailure, listMetrics, runInsight, type MetricQuery } from "../context/client.ts";
 
 
 export interface FactsPeriod {
@@ -18,6 +18,26 @@ export interface FactsActCandidate {
   signal_value: number;
   signal_threshold: number;
   value_at_risk: number | null;
+}
+
+export interface FactsVelocity {
+  metric: string;
+  // "accelerating" | "decelerating" | "stable" from the B3 atom, or null when
+  // the read failed — never inferred from the points here.
+  verdict: string | null;
+  // Which way this metric is supposed to move, off the graph.
+  desired_direction: string | null;
+  // Whether the bend runs against the desired direction. Decided here rather
+  // than left to the skill: it is a deterministic join of verdict against
+  // desired_direction, and asking the model to make it produced a different
+  // answer on identical facts run to run. null = undecidable (no verdict, or no
+  // declared direction) and must not be read as "not adverse".
+  adverse: boolean | null;
+  confidence: string | null;
+  rate_per_period: number | null;
+  early_half_avg_delta: number | null;
+  late_half_avg_delta: number | null;
+  basis: string;
 }
 
 export interface FactsLeading {
@@ -56,6 +76,18 @@ export interface FactsConcentration {
   share_of_mover: number;
   share_of_base: number;
   over_index: number;
+  // null = the scan could not run (see gaps), not "checked and found none".
+  outlier: boolean | null;
+}
+
+export interface FactsSpread {
+  dimension: string;
+  level: string | null;
+  coefficient_of_variation: number | null;
+  min: number | null;
+  max: number | null;
+  avg: number | null;
+  basis: string;
 }
 
 export interface RevenueFacts {
@@ -69,6 +101,7 @@ export interface RevenueFacts {
     target: number | null;
     prior: number | null;
     variance_flagged: boolean;
+    spread: FactsSpread | null;
   };
   guardrails: FactsGuardrail[];
   movements: FactsMovement[];
@@ -76,6 +109,7 @@ export interface RevenueFacts {
   base_by_segment_absolute: Record<string, number>;
   concentration: FactsConcentration[];
   trend: Record<string, { period: string; value: number }[]>;
+  velocity: Record<string, FactsVelocity>;
   leading: FactsLeading | null;
   act_candidates: FactsActCandidate[];
   gaps: string[];
@@ -164,6 +198,127 @@ async function bySegment(
 }
 
 
+// How widely a metric is spread across a slice. `variance_flagged` used to be a
+// hardcoded false, which the facts schema warns is NOT the same as a band that
+// was checked and found tight — and it left the recipe's conditional `spread`
+// atom permanently unreachable.
+async function spreadOf(
+  metric: string,
+  from: string,
+  to: string,
+  grain: string,
+  dimension: string,
+): Promise<{ spread: FactsSpread | null; failed: string | null }> {
+  const result = await runInsight({
+    insight_type: "variance",
+    from_time: from,
+    to_time: to,
+    timegrain: grain,
+    metric,
+    dimension,
+  });
+  if (isFailure(result)) return { spread: null, failed: result.error };
+
+  const r = result as Record<string, unknown>;
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  return {
+    spread: {
+      dimension,
+      level: typeof r.variance_level === "string" ? r.variance_level : null,
+      coefficient_of_variation: num(r.coefficient_of_variation),
+      min: num(r.min),
+      max: num(r.max),
+      avg: num(r.avg),
+      basis: `C3 variance of ${metric} across ${dimension} over ${from}..${to}`,
+    },
+    failed: null,
+  };
+}
+
+// Which slice members sit outside the pack. The atom refuses on a small
+// population and says so in `note` — that refusal is reported, not silently
+// read as "no outliers".
+async function outliersOf(
+  metric: string,
+  from: string,
+  to: string,
+  grain: string,
+  dimension: string,
+): Promise<{ present: boolean | null; members: string[]; note: string | null; failed: string | null }> {
+  const result = await runInsight({
+    insight_type: "outliers",
+    from_time: from,
+    to_time: to,
+    timegrain: grain,
+    metric,
+    dimension,
+  });
+  if (isFailure(result)) return { present: null, members: [], note: null, failed: result.error };
+
+  const r = result as Record<string, unknown>;
+  const note = typeof r.note === "string" ? r.note : null;
+  const rows = Array.isArray(r.outliers) ? (r.outliers as Record<string, unknown>[]) : [];
+  const members = rows
+    .map((row) => row?.[dimension])
+    .filter((v): v is string => typeof v === "string");
+  // A note means the scan declined to run, so "no outliers" is unknown, not false.
+  const present = note ? null : r.outliers_present === true;
+  return { present, members, note, failed: null };
+}
+
+// Which way a metric is bending, and how surely. The skill's `coming` rule has
+// always had a no-leading-signal path — "read trend for the lead mover: adverse
+// slope beyond a small threshold" — but it was being handed raw points and left
+// to eyeball the slope. This gives it the engine's verdict instead.
+async function velocityOf(
+  metric: string,
+  from: string,
+  to: string,
+  grain: string,
+  desiredDirection: string | null,
+): Promise<{ velocity: FactsVelocity | null; failed: string | null }> {
+  const result = await runInsight({
+    insight_type: "velocity",
+    from_time: from,
+    to_time: to,
+    timegrain: grain,
+    metric,
+  });
+  if (isFailure(result)) return { velocity: null, failed: result.error };
+
+  const r = result as Record<string, unknown>;
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  const str = (v: unknown) => (typeof v === "string" && v ? v : null);
+  const verdict = str(r.velocity);
+  const wants = desiredDirection?.toLowerCase() ?? null;
+
+  let adverse: boolean | null;
+  if (verdict === null || wants === null) {
+    adverse = null; // nothing to judge against
+  } else if (verdict === "stable") {
+    adverse = false;
+  } else if (wants === "down") {
+    adverse = verdict === "accelerating";
+  } else {
+    adverse = verdict === "decelerating";
+  }
+
+  return {
+    velocity: {
+      metric,
+      verdict,
+      desired_direction: desiredDirection ?? null,
+      adverse,
+      confidence: str(r.confidence),
+      rate_per_period: num(r.rate_value),
+      early_half_avg_delta: num(r.early_half_avg_delta),
+      late_half_avg_delta: num(r.late_half_avg_delta),
+      basis: `B3 velocity of ${metric} over ${from}..${to} at ${grain} grain`,
+    },
+    failed: null,
+  };
+}
+
 interface GraphMetric {
   name: string;
   unit?: string | null;
@@ -250,17 +405,32 @@ export async function assembleRevenueFacts(graph: Graph): Promise<RevenueFacts> 
   const EMPTY_SERIES = { points: [] as { period: string; value: number }[], failed: null };
   const EMPTY_SPLIT = { split: {} as Record<string, number>, failed: null };
 
-  const [goalS, baseS, driverS, driverSp, guardrailS, leadingS] = await Promise.all([
+  // Two waves, not one: the splits must be scoped to the period the series
+  // resolves to, so they cannot be fetched until that period is known.
+  const [goalS, driverS, guardrailS, leadingS, goalVel, driverVel] = await Promise.all([
     goalMetric ? series(goalMetric.name, trendFrom, to, grain) : Promise.resolve(EMPTY_SERIES),
-    goalMetric
-      ? bySegment(goalMetric.name, from, to, grain, dimension)
-      : Promise.resolve(EMPTY_SPLIT),
     Promise.all(drivers.map((d) => series(d.name, trendFrom, to, grain))),
-    Promise.all(drivers.map((d) => bySegment(d.name, from, to, grain, dimension))),
     Promise.all(guardrailDecls.map((g) => series(g.name, trendFrom, to, grain))),
-
     Promise.all(leadingDecls.map((l) => series(l.name, trendFrom, to, grain))),
+    goalMetric
+      // A goal has no declared direction; it is always meant to rise.
+      ? velocityOf(goalMetric.name, trendFrom, to, grain, "up")
+      : Promise.resolve({ velocity: null, failed: null }),
+    Promise.all(
+      drivers.map((d) => velocityOf(d.name, trendFrom, to, grain, d.desired_direction ?? null)),
+    ),
   ]);
+
+  // Keyed by metric so the skill can look up the lead mover it just chose.
+  const velocity: Record<string, FactsVelocity> = {};
+  const velocityUnread: string[] = [];
+  for (const entry of [
+    ...(goalMetric ? [{ name: goalMetric.name, read: goalVel }] : []),
+    ...drivers.map((d, i) => ({ name: d.name, read: driverVel[i] })),
+  ]) {
+    if (entry.read.velocity) velocity[entry.name] = entry.read.velocity;
+    else velocityUnread.push(entry.name);
+  }
 
 
   const unreadable = new Set<string>();
@@ -268,24 +438,78 @@ export async function assembleRevenueFacts(graph: Graph): Promise<RevenueFacts> 
     if (failed) unreadable.add(metric);
   };
   if (goalMetric) note(goalMetric.name, goalS.failed);
-  note(`${goalMetric?.name ?? "goal"} by ${dimension}`, baseS.failed);
-  drivers.forEach((d, i) => {
-    note(d.name, driverS[i].failed);
-    note(`${d.name} by ${dimension}`, driverSp[i].failed);
-  });
+  drivers.forEach((d, i) => note(d.name, driverS[i].failed));
   guardrailDecls.forEach((g, i) => note(g.name, guardrailS[i].failed));
 
   const goalSeries = goalS.points;
-  const baseSplit = baseS.split;
   const driverSeries = driverS.map((r) => r.points);
-  const driverSplits = driverSp.map((r) => r.split);
   const guardrailSeries = guardrailS.map((r) => r.points);
-
-  const currentLabel = label(from, grain);
-  const priorLabel = label(shift(from, grain, -1), grain);
 
   const at = (s: { period: string; value: number }[], periodLabel: string) =>
     s.find((p) => label(p.period, grain) === periodLabel)?.value ?? null;
+
+  // The graph's window can span many cadence periods — 2026-01-01 → 2026-06-30
+  // at a monthly cadence is six. "This period" is the LATEST one in that window,
+  // not its first. Derive it from the series rather than from `to`, so it lands
+  // on a real period start at any grain.
+  const inWindow = (iso: string) => iso >= from && iso <= to;
+  const anySeries =
+    [goalSeries, ...driverSeries, ...guardrailSeries].find((serie) =>
+      serie.some((point) => inWindow(point.period)),
+    ) ?? [];
+  const windowPoints = anySeries.filter((point) => inWindow(point.period));
+  const currentIso = windowPoints.length ? windowPoints[windowPoints.length - 1].period : from;
+
+  const currentLabel = label(currentIso, grain);
+  const priorLabel = label(shift(currentIso, grain, -1), grain);
+
+  // Wave 2 — splits for the CURRENT period only. Querying from..to would return
+  // the whole-window aggregate, which would not sum to the period's headline.
+  const dayBefore = (iso: string) => {
+    const d = new Date(`${iso}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() - 1);
+    return d.toISOString().slice(0, 10);
+  };
+  const periodEndRaw = dayBefore(shift(currentIso, grain, 1));
+  const periodEnd = periodEndRaw > to ? to : periodEndRaw;
+
+  const [baseS, driverSp, goalSpread, moverOutliers] = await Promise.all([
+    goalMetric
+      ? bySegment(goalMetric.name, currentIso, periodEnd, grain, dimension)
+      : Promise.resolve(EMPTY_SPLIT),
+    Promise.all(drivers.map((d) => bySegment(d.name, currentIso, periodEnd, grain, dimension))),
+    goalMetric
+      ? spreadOf(goalMetric.name, currentIso, periodEnd, grain, dimension)
+      : Promise.resolve({ spread: null, failed: null }),
+    Promise.all(
+      drivers.map((d) => outliersOf(d.name, currentIso, periodEnd, grain, dimension)),
+    ),
+  ]);
+
+  note(`${goalMetric?.name ?? "goal"} by ${dimension}`, baseS.failed);
+  drivers.forEach((d, i) => note(`${d.name} by ${dimension}`, driverSp[i].failed));
+
+  const baseSplit = baseS.split;
+  const driverSplits = driverSp.map((r) => r.split);
+
+  // context_data's figures are aggregates over the WHOLE window, so they are not
+  // comparable against a single prior period. Read the period value from the
+  // series; fall back to the persisted aggregate only when the warehouse is
+  // unreadable — and record that, because the two are different units of time.
+  const aggregateFallbacks: string[] = [];
+  const periodValue = (
+    serie: { period: string; value: number }[],
+    persisted: number | null,
+    what: string,
+  ): number | null => {
+    const point = at(serie, currentLabel);
+    if (point !== null) return point;
+    if (persisted !== null) {
+      aggregateFallbacks.push(what);
+      return persisted;
+    }
+    return null;
+  };
 
 
   const movements: FactsMovement[] = drivers.map((d, i) => ({
@@ -294,7 +518,9 @@ export async function assembleRevenueFacts(graph: Graph): Promise<RevenueFacts> 
     kind: kindOf(d),
 
 
-    value: magnitude(computedValue("driver_metrics", d.name)),
+    value: magnitude(
+      periodValue(driverSeries[i], computedValue("driver_metrics", d.name), d.name),
+    ),
     prior_value: magnitude(at(driverSeries[i], priorLabel)),
     by_segment: Object.fromEntries(
       Object.entries(driverSplits[i]).map(([k, v]) => [k, Math.abs(v)]),
@@ -302,9 +528,29 @@ export async function assembleRevenueFacts(graph: Graph): Promise<RevenueFacts> 
   }));
 
 
+  // A share-of-total only means something for a metric you can add up. arpu is
+  // `mrr / active_paid_seats` and nrr is a ratio — summing them across segments
+  // produces a number with no interpretation, so no share can be taken from it.
+  // `simple` metrics are SUM/COUNT aggregates; `derived` ones are formulas.
+  const catalogue = await listMetrics();
+  const metricType = new Map(
+    isFailure(catalogue) ? [] : catalogue.map((m) => [m.name, m.type]),
+  );
+  const isAdditive = (name: string) => metricType.get(name) === "simple";
+
+  const nonAdditive: string[] = [];
+
+  const outlierByMetric = new Map(
+    drivers.map((d, i) => [d.name, moverOutliers[i]]),
+  );
+
   const baseShares = shares(baseSplit);
   const concentration: FactsConcentration[] = [];
   for (const m of movements) {
+    if (!isAdditive(m.metric)) {
+      if (Object.keys(m.by_segment).length > 0) nonAdditive.push(m.metric);
+      continue;
+    }
     const moverShares = shares(m.by_segment);
 
     const lead = Object.entries(moverShares).sort((a, b) => b[1] - a[1])[0];
@@ -312,18 +558,26 @@ export async function assembleRevenueFacts(graph: Graph): Promise<RevenueFacts> 
     const [segment, shareOfMover] = lead;
     const shareOfBase = baseShares[segment];
     if (typeof shareOfBase !== "number" || shareOfBase === 0) continue;
+    const scan = outlierByMetric.get(m.metric);
     concentration.push({
       movement: m.name,
       segment,
       share_of_mover: Number(shareOfMover.toFixed(4)),
       share_of_base: Number(shareOfBase.toFixed(4)),
       over_index: Number((shareOfMover / shareOfBase).toFixed(4)),
+      outlier: scan?.present === null || scan?.present === undefined
+        ? null
+        : scan.present && scan.members.includes(segment),
     });
   }
 
 
   const guardrails: FactsGuardrail[] = guardrailDecls.map((g, i) => {
-    const value = computedValue("guardrail_metrics", g.name);
+    const value = periodValue(
+      guardrailSeries[i],
+      computedValue("guardrail_metrics", g.name),
+      g.name,
+    );
     const prior = at(guardrailSeries[i], priorLabel);
 
 
@@ -406,7 +660,11 @@ export async function assembleRevenueFacts(graph: Graph): Promise<RevenueFacts> 
 
   if (actRules === null) {
     gaps.push(
-      "act_candidates is empty because the graph authors no act_rules: this space models no per-entity risk, which is different from a quiet period.",
+      "act_candidates is empty because the graph authors no act_rules — the field does not exist " +
+        "on the backend's DcgConfig, and the per-entity risk signals that would fill it (usage " +
+        "drop, seat limit, renewal date, value at risk) come from the ML signals layer, which is " +
+        "out of scope for now. The `act` slot is UNDER DEVELOPMENT and will populate once those " +
+        "signals land. Empty here means the input does not exist, not that the period was quiet.",
     );
   } else {
     const signals = actRules.signals ?? [];
@@ -504,18 +762,73 @@ export async function assembleRevenueFacts(graph: Graph): Promise<RevenueFacts> 
 
   if (leadingDecl) trend[leadingDecl.name] = leadingSeries;
 
+  const goalValueForPeriod = goalMetric
+    ? periodValue(goalSeries, computedValue("goal_metric", goalMetric.name), goalMetric.name)
+    : null;
+
+  if (nonAdditive.length > 0) {
+    gaps.push(
+      `no concentration is reported for ${[...new Set(nonAdditive)].join(", ")}: ` +
+        `${nonAdditive.length === 1 ? "it is" : "they are"} ratio metric(s), so segment ` +
+        `values do not sum to the total and no share-of-movement can be taken from them. ` +
+        `This is not a missing read — the figure does not exist.`,
+    );
+  }
+
+  if (goalMetric && !goalSpread.spread) {
+    gaps.push(
+      `goal.variance_flagged is false because the spread of ${goalMetric.name} across ` +
+        `${dimension} could NOT be measured (${goalSpread.failed ?? "the variance atom returned nothing"}). ` +
+        `That is not the same as a spread that was checked and found tight, and the recipe's ` +
+        `conditional \`spread\` atom stays dark either way.`,
+    );
+  }
+
+  const unscanned = drivers
+    .map((d, i) => ({ name: d.name, scan: moverOutliers[i] }))
+    .filter((x) => x.scan.present === null);
+  if (unscanned.length > 0) {
+    const why = unscanned[0].scan.note ?? unscanned[0].scan.failed ?? "the scan returned nothing";
+    gaps.push(
+      `no outlier verdict for ${unscanned.map((x) => x.name).join(", ")} across ${dimension}: ${why}. ` +
+        `concentration[].outlier is null for those, which means UNKNOWN — do not read it as "no outlier".`,
+    );
+  }
+
+  if (velocityUnread.length > 0) {
+    gaps.push(
+      `no velocity verdict for ${velocityUnread.join(", ")}: the slope could not be read, ` +
+        `so \`coming\` has no grounded direction for those and must not infer one from the ` +
+        `raw trend points.`,
+    );
+  }
+
+  const fellBack = [...new Set(aggregateFallbacks)];
+  if (fellBack.length > 0) {
+    gaps.push(
+      `the series could not be read for ${fellBack.length} metric(s) ` +
+        `(${fellBack.join(", ")}), so their value falls back to the ` +
+        `context graph's figure for the WHOLE window ${from}..${to}, while prior remains a ` +
+        `single ${grain}. Those two are different units of time — do not read a change between them.`,
+    );
+  }
+
   return {
     workflow: declared.space_name ?? "revenue_engine",
     shape: "bridge",
     period: { current: currentLabel, prior: priorLabel, grain },
     goal: {
       metric: goalMetric?.name ?? "",
-      value: goalMetric ? computedValue("goal_metric", goalMetric.name) : null,
+      value: goalValueForPeriod,
       unit: goalMetric?.unit ?? null,
       target: goalMetric?.target ?? null,
       prior: goalMetric ? at(goalSeries, priorLabel) : null,
 
-      variance_flagged: false,
+      // Grounded in C3, not assumed. `high` spread across the primary slice is
+      // what makes the goal worth breaking apart, and it is the only thing that
+      // fires the recipe's conditional `spread` atom.
+      variance_flagged: goalSpread.spread?.level === "high",
+      spread: goalSpread.spread,
     },
     guardrails,
     movements,
@@ -526,6 +839,7 @@ export async function assembleRevenueFacts(graph: Graph): Promise<RevenueFacts> 
     base_by_segment_absolute: baseSplit,
     concentration,
     trend,
+    velocity,
     leading,
     act_candidates: actCandidates,
     gaps,

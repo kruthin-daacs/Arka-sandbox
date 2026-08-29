@@ -29,6 +29,7 @@ export async function runSkillViaApi(input: {
   contextGraphId: string;
   fromtime?: string;
   totime?: string;
+  order?: string[];
 }): Promise<SkillRunResult> {
   let response: Response;
   try {

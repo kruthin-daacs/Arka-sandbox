@@ -39,9 +39,16 @@ export function Block({
         ...style,
         cursor: "pointer",
 
+        // A selection ring drawn as an outline, not as borderColor. Callers pass
+        // the `border` SHORTHAND, so adding a lone borderColor longhand here and
+        // dropping it on deselect is the shorthand/longhand mix React warns
+        // about. outlineOffset -1px lays the ring exactly over the existing
+        // border, so this looks identical to recolouring it — and it preserves
+        // each caller's own border style (some are dashed, some solid).
         ...(selected
           ? {
-              borderColor: "var(--make)",
+              outline: "1px solid var(--make)",
+              outlineOffset: "-1px",
               boxShadow: "0 0 0 3px var(--make-bg)",
             }
           : null),

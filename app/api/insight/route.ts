@@ -1,7 +1,8 @@
 
 import { NextResponse } from "next/server";
 
-import { isFailure, runInsight, type MetricQuery } from "@/lib/context/client";
+import { AGENT_CONTRACT_VERSION, runAgent } from "@/lib/agents/orchestrator";
+import type { MetricQuery } from "@/lib/context/client";
 
 interface SdkRequest {
   insight_type?: string;
@@ -123,17 +124,51 @@ export async function POST(request: Request) {
     ...(dimensions.length ? { dimensions } : {}),
   };
 
-  const result = await runInsight(query);
+  const id = request.headers.get("x-request-id") ?? crypto.randomUUID();
+  const traceId = request.headers.get("x-trace-id") ?? undefined;
+  const agent = await runAgent(
+    {
+      contract_version: AGENT_CONTRACT_VERSION,
+      request_id: id,
+      message: `Run ${insightType} insight.`,
+      intent: "run_insight",
+      constraints: query,
+      metadata: {
+        contract_version: AGENT_CONTRACT_VERSION,
+        request_id: id,
+        trace_id: traceId,
+        source: "api.insight",
+        created_at: new Date().toISOString(),
+      },
+    },
+    {
+      contract_version: AGENT_CONTRACT_VERSION,
+      request_id: id,
+      metadata: {
+        contract_version: AGENT_CONTRACT_VERSION,
+        request_id: id,
+        trace_id: traceId,
+        source: "api.insight",
+        created_at: new Date().toISOString(),
+      },
+    },
+  );
 
+  const meta = {
+    request_id: agent.request_id,
+    trace_id: agent.metadata?.trace_id ?? null,
+    success: agent.success,
+    error_code: agent.error?.code ?? null,
+  };
 
-  if (isFailure(result)) {
+  if (!agent.success) {
     return NextResponse.json(
-      { data: [], error: result.error, ...(result.hint ? { hint: result.hint } : {}) },
+      { data: [], error: agent.error?.message ?? agent.message, ...(agent.error?.hint ? { hint: agent.error.hint } : {}), _agent: meta },
       { status: 200 },
     );
   }
 
-  const raw = result as { data?: unknown; interpretation?: unknown };
+  const raw = agent.data as { data?: unknown; interpretation?: unknown };
   const rows = Array.isArray(raw.data) ? (raw.data as Row[]) : [];
 
   const normalized = normalizeRows(rows, query.timegrain);
@@ -148,5 +183,6 @@ export async function POST(request: Request) {
     ...(typeof raw.interpretation === "string"
       ? { interpretation: raw.interpretation }
       : {}),
+    _agent: meta,
   });
 }

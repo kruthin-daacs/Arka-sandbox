@@ -165,6 +165,11 @@ export function bridgeFor(wf: Workflow): BridgeStep[] {
   return live?.overlaySections?.[wf]?.bridge ?? [];
 }
 
+/** Why the bridge is empty, when it is. Null when it drew. */
+export function bridgeGapFor(wf: Workflow): string | null {
+  return live?.overlaySections?.[wf]?.bridgeGap ?? null;
+}
+
 export function modelTagsForLive(wf: Workflow): ModelTagGroups {
   return (
     live?.overlaySections?.[wf]?.modelTags ?? { metrics: [], slices: [], things: [] }
@@ -191,7 +196,7 @@ export function modelCellsFor(wf: Workflow): ModelCell[] {
     cells.push({
       k: "Goal",
       v: `${ctx.goal.label} = ${ctx.goal.value}${
-        ctx.goal.target !== null ? ` (target ${ctx.goal.target})` : " (no target declared)"
+        ctx.goal.target !== null ? ` (target ${ctx.goal.targetValue ?? ctx.goal.target})` : " (no target declared)"
       }`,
       span: "2",
     });
@@ -223,8 +228,10 @@ export function addableBeatsLive(wf: Workflow): PlanBeat[] {
 
 
 export function buildBeatsFor(view: View, wf: Workflow, confirmed?: string[]): string[] {
-  if (view === "surface" && confirmed?.length) {
-    return wf === "revenue" ? ["Composing the surface read", ...confirmed] : confirmed;
+  if (confirmed?.length) {
+    return view === "surface" && wf === "revenue"
+      ? ["Composing the surface read", ...confirmed]
+      : confirmed;
   }
   const kind: PlanKind = view === "surface" ? "surface" : view === "focus" ? "focus" : "review";
   const beats = planBeatsLive(kind, wf);
