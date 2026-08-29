@@ -81,7 +81,12 @@ const BACKUP = new URL("./.revenue-metrics-backup.json", import.meta.url);
 const TABLE = `${DB}.fact_contract_monthly`;
 const ENTITY = "contract_monthly";
 const SCOPE = "revenue_engine";
-const TOUCHED = ["mrr", "arr", "active_paid_seats"];
+// All five point-in-time metrics on `contract`. An audit on 2026-08-29 found
+// avg_seat_utilisation_pct and start_mrr sitting on the same broken basis as
+// the obvious three — start_mrr especially matters, because it is the natural
+// opening balance for the movement bridge. Fixing three and leaving two would
+// have looked done while the bridge stayed wrong.
+const TOUCHED = ["mrr", "arr", "active_paid_seats", "avg_seat_utilisation_pct", "start_mrr"];
 
 // The one line that encodes the end_at decision. See ON end_at above.
 const LIVE_PREDICATE = "toDate(start_at) <= eom AND toDate(end_at) > eom";
@@ -189,6 +194,11 @@ const NEW_METRICS = [
   metricBody("mrr", "SUM(mrr)"),
   metricBody("arr", "SUM(mrr) * 12"),
   metricBody("active_paid_seats", "SUM(seat_count)"),
+  metricBody("avg_seat_utilisation_pct", "AVG(seat_utilisation_pct)"),
+  // start_mrr is mrr one grain back, so it keeps time_offset_grains. Once the
+  // level is point-in-time this becomes a real opening balance rather than the
+  // prior month's new business.
+  { ...metricBody("start_mrr", "SUM(mrr)"), time_offset_grains: -1 },
 ];
 
 async function currentDefinitions() {
