@@ -600,9 +600,11 @@ function RevenueSurface() {
             <div
               style={s`font-size:14px;color:var(--ink-2);line-height:1.5;margin-bottom:13px`}
             >
-              No composed read for this period yet. The reading comes from
-              running this workflow&apos;s skill over its window; the figures
-              below are the model&apos;s stored values, unread.
+              You are looking at the blocks view. The composed reading — this
+              workflow&apos;s skill run over its window, judged and validated —
+              is behind <strong>◈ Judged reading</strong> above. The figures
+              below are the same period&apos;s facts, shown without that reading
+              over them.
             </div>
             <button
               onClick={app.onOpenReview}
