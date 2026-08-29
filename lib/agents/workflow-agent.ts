@@ -1,5 +1,5 @@
 
-import { assembleRevenueFacts } from "../facts/revenue.ts";
+import { cachedAssembleRevenueFacts } from "../facts/revenue-cache.ts";
 import { isFailure } from "../context/client.ts";
 import { isMiss, loadWorkflowGraph, type WorkflowMiss } from "../context/workflows.ts";
 import type { ContextGraph } from "../context/types.ts";
@@ -25,7 +25,7 @@ const BINDINGS: Partial<Record<Workflow, Binding>> = {
   revenue: {
     surfaceSkill: "revenue-surface",
 
-    assemble: async (graph) => (await assembleRevenueFacts(graph)) as unknown as Facts,
+    assemble: async (graph) => (await cachedAssembleRevenueFacts(graph)) as unknown as Facts,
   },
 };
 
